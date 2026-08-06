@@ -48,45 +48,49 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _stripped_str(value: Any) -> str:
-    """Coerce to str and strip surrounding whitespace.
-
-    Tokens pasted from a terminal, docker-compose file, etc. very easily
-    pick up a trailing space or newline, which is otherwise a perfectly
-    legal (if invisible) header character - it survives all the way to the
-    HTTP request and makes Watchtower reject it with a plain 401, which
-    looks identical to actually having the wrong token. Stripping here
-    avoids that whole class of "invalid token" false alarms.
-    """
-    return str(value).strip()
-
-
-def _stripped_url(value: Any) -> str:
-    """Like `_stripped_str`, and also drop a trailing slash for consistency."""
-    return _stripped_str(value).rstrip("/")
-
-
 def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
+    # Deliberately plain `str`/`BooleanSelector` fields only - anything else
+    # (e.g. a custom function wrapped in vol.All) can't be serialized by
+    # Home Assistant's voluptuous_serialize into a form description for the
+    # frontend, and the whole step fails to load with a 500 error before the
+    # user ever sees the form. Whitespace stripping happens in
+    # `_normalize_connection_input` instead, *after* submission.
     defaults = defaults or {}
     return vol.Schema(
         {
-            vol.Required(
-                CONF_URL, default=defaults.get(CONF_URL, "")
-            ): vol.All(str, _stripped_url),
+            vol.Required(CONF_URL, default=defaults.get(CONF_URL, "")): str,
             vol.Required(
                 CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")
-            ): vol.All(str, _stripped_str),
-            # Optional: only needed once /v1/events (SSE) support is wired
-            # up. Safe to leave blank for now.
+            ): str,
+            # Optional: enables the Scanning/Updating sensors, the Events
+            # debug sensor, and prompt data refresh on scan/update
+            # completion. Safe to leave blank - those features just stay
+            # idle without it.
             vol.Optional(
                 CONF_EVENTS_TOKEN, default=defaults.get(CONF_EVENTS_TOKEN, "")
-            ): vol.All(str, _stripped_str),
+            ): str,
             vol.Required(
                 CONF_VERIFY_SSL,
                 default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
             ): BooleanSelector(),
         }
     )
+
+
+def _normalize_connection_input(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Strip whitespace from the free-text fields the user just submitted.
+
+    Tokens pasted from a terminal, docker-compose file, etc. very easily
+    pick up a trailing space or newline, which is otherwise a perfectly
+    legal (if invisible) header character - it survives all the way to the
+    HTTP request and makes Watchtower reject it with a plain 401, which
+    looks identical to actually having the wrong token.
+    """
+    data = dict(user_input)
+    data[CONF_URL] = data[CONF_URL].strip().rstrip("/")
+    data[CONF_API_TOKEN] = data[CONF_API_TOKEN].strip()
+    data[CONF_EVENTS_TOKEN] = data.get(CONF_EVENTS_TOKEN, "").strip()
+    return data
 
 
 async def _validate_connection(hass, data: dict[str, Any]) -> None:
@@ -123,6 +127,7 @@ class WatchtowerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle the initial setup step."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _normalize_connection_input(user_input)
             errors = await self._async_try_connect(user_input)
             if not errors:
                 await self.async_set_unique_id(user_input[CONF_URL])
@@ -144,6 +149,7 @@ class WatchtowerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = _normalize_connection_input(user_input)
             errors = await self._async_try_connect(user_input)
             if not errors:
                 self.hass.config_entries.async_update_entry(

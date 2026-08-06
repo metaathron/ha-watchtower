@@ -6,7 +6,7 @@
         "data": {
           "url": "URL (e.g. http://192.168.1.10:8080)",
           "api_token": "API token",
-          "events_token": "Events API token (optional, reserved for upcoming live event support)",
+          "events_token": "Events API token (optional, enables the Scanning/Updating sensors and prompt data refresh)",
           "verify_ssl": "Verify SSL certificate"
         }
       },
@@ -15,7 +15,7 @@
         "data": {
           "url": "URL (e.g. http://192.168.1.10:8080)",
           "api_token": "API token",
-          "events_token": "Events API token (optional, reserved for upcoming live event support)",
+          "events_token": "Events API token (optional, enables the Scanning/Updating sensors and prompt data refresh)",
           "verify_ssl": "Verify SSL certificate"
         }
       }

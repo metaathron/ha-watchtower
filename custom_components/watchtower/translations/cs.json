@@ -6,7 +6,7 @@
         "data": {
           "url": "URL (např. http://192.168.1.10:8080)",
           "api_token": "API token",
-          "events_token": "Events API token (volitelné, zatím se nepoužívá)",
+          "events_token": "Events API token (volitelné, zapíná senzory Probíhá kontrola/aktualizace a rychlejší obnovu dat)",
           "verify_ssl": "Ověřovat SSL certifikát"
         }
       },
@@ -15,7 +15,7 @@
         "data": {
           "url": "URL (např. http://192.168.1.10:8080)",
           "api_token": "API token",
-          "events_token": "Events API token (volitelné, zatím se nepoužívá)",
+          "events_token": "Events API token (volitelné, zapíná senzory Probíhá kontrola/aktualizace a rychlejší obnovu dat)",
           "verify_ssl": "Ověřovat SSL certifikát"
         }
       }
