@@ -1,0 +1,88 @@
+"""Shared entity base classes for the Watchtower integration.
+
+Two device "shapes" are used throughout this integration:
+
+- One device per monitored container (including the Watchtower container
+  itself), linked via `via_device` to...
+- ...a single synthetic "Watchtower" server device representing the
+  Watchtower instance/API as a whole (config, last scan summary, connectivity,
+  check-all/update-all buttons).
+
+Container device identifiers are prefixed with "_container_" (see
+`container_unique_id`) specifically so a container that happens to be named
+"server" can never collide with the server device's identifier.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN, MANUFACTURER, SERVER_DEVICE_ID
+from .coordinator import WatchtowerCoordinator
+
+CONTAINER_ID_INFIX = "_container_"
+
+
+def server_unique_id(entry_id: str) -> str:
+    """Return the stable identifier used for the Watchtower server device."""
+    return f"{entry_id}_{SERVER_DEVICE_ID}"
+
+
+def container_unique_id(entry_id: str, container_name: str) -> str:
+    """Return the stable identifier used for one container's device."""
+    return f"{entry_id}{CONTAINER_ID_INFIX}{container_name}"
+
+
+class WatchtowerServerEntity(CoordinatorEntity[WatchtowerCoordinator]):
+    """Base class for entities belonging to the Watchtower server device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: WatchtowerCoordinator, entry_id: str) -> None:
+        super().__init__(coordinator)
+        self._entry_id = entry_id
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, server_unique_id(entry_id))},
+            name="Watchtower",
+            manufacturer=MANUFACTURER,
+        )
+
+
+class WatchtowerContainerEntity(CoordinatorEntity[WatchtowerCoordinator]):
+    """Base class for entities belonging to a single monitored container."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: WatchtowerCoordinator,
+        entry_id: str,
+        container_name: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._entry_id = entry_id
+        self._container_name = container_name
+        container = coordinator.data.containers.get(container_name, {})
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, container_unique_id(entry_id, container_name))},
+            name=container_name,
+            manufacturer=MANUFACTURER,
+            model=container.get("image"),
+            via_device=(DOMAIN, server_unique_id(entry_id)),
+        )
+
+    @property
+    def _container(self) -> dict[str, Any]:
+        """Return the latest known data for this entity's container."""
+        return self.coordinator.data.containers.get(self._container_name, {})
+
+    @property
+    def available(self) -> bool:
+        """Entities become unavailable if Watchtower stops reporting this container."""
+        return (
+            super().available
+            and self._container_name in self.coordinator.data.containers
+        )

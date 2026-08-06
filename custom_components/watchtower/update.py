@@ -1,0 +1,149 @@
+"""Update entities: one per container monitored by Watchtower."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN, UPDATE_FINISHED_TIMEOUT, signal_update_finished
+from .coordinator import WatchtowerCoordinator
+from .entity import WatchtowerContainerEntity
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _short_digest(digest: str | None) -> str | None:
+    """Shorten a `sha256:...` digest for display.
+
+    Floating tags like `latest` carry no useful version information on
+    their own, so the (shortened) image digest is used as the version
+    string instead. Home Assistant's update entity determines whether an
+    update is "available" by comparing installed_version to latest_version,
+    so this only needs to be a stable, comparable string - not a real
+    semantic version.
+    """
+    if not digest:
+        return None
+    return digest.split(":", 1)[-1][:12]
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Set up update entities for each currently known container, and keep
+    adding new ones as Watchtower reports containers we haven't seen yet.
+
+    If a container disappears and later reappears, it is treated as new
+    again (its previous device/entities were removed by the central
+    cleanup routine in __init__.py).
+    """
+    coordinator: WatchtowerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    known: set[str] = set()
+
+    def _sync_entities() -> None:
+        current = set(coordinator.data.containers)
+        known.intersection_update(current)
+        new_entities = [
+            WatchtowerUpdateEntity(coordinator, entry.entry_id, name)
+            for name in current
+            if name not in known
+        ]
+        if new_entities:
+            known.update(e._container_name for e in new_entities)
+            async_add_entities(new_entities)
+
+    _sync_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_sync_entities))
+
+
+class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
+    """Represents the update state of a single monitored container."""
+
+    _attr_supported_features = UpdateEntityFeature.INSTALL
+    _attr_translation_key = "container_update"
+    _attr_icon = "mdi:docker"
+
+    def __init__(
+        self,
+        coordinator: WatchtowerCoordinator,
+        entry_id: str,
+        container_name: str,
+    ) -> None:
+        super().__init__(coordinator, entry_id, container_name)
+        self._attr_unique_id = f"{entry_id}_{container_name}_update"
+
+    @property
+    def title(self) -> str | None:
+        return self._container.get("image")
+
+    @property
+    def installed_version(self) -> str | None:
+        return _short_digest(self._container.get("digest"))
+
+    @property
+    def latest_version(self) -> str | None:
+        # Fall back to the installed digest until a check has actually run
+        # (manually or on the configured auto-check schedule), so the
+        # entity does not report an update before we actually know one
+        # exists.
+        latest = self._container.get("latest_digest")
+        return _short_digest(latest) if latest else self.installed_version
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        container = self._container
+        return {
+            "image": container.get("image"),
+            "digest": container.get("digest"),
+            "latest_digest": container.get("latest_digest"),
+            "check_timestamp": container.get("check_timestamp"),
+        }
+
+    async def async_install(
+        self, version: str | None, backup: bool, **kwargs: Any
+    ) -> None:
+        """Trigger a Watchtower update scoped to this container.
+
+        Watchtower performs the actual pull/recreate asynchronously. We show
+        `in_progress` until Watchtower reports `update_completed`/
+        `update_failed` over /v1/events (see coordinator.py) - that signal is
+        global (not scoped to a container), so if several updates run at
+        once every in-progress entity clears together. If no such event
+        shows up within UPDATE_FINISHED_TIMEOUT (e.g. events aren't
+        configured, or it was simply dropped), we give up waiting and clear
+        it anyway so the entity doesn't get stuck forever.
+        """
+        self._attr_in_progress = True
+        self.async_write_ha_state()
+
+        finished = asyncio.Event()
+
+        @callback
+        def _on_finished(*_args: Any) -> None:
+            finished.set()
+
+        unsub = async_dispatcher_connect(
+            self.hass, signal_update_finished(self._entry_id), _on_finished
+        )
+        try:
+            await self.coordinator.async_trigger_update(self._container_name)
+            try:
+                await asyncio.wait_for(finished.wait(), timeout=UPDATE_FINISHED_TIMEOUT)
+            except asyncio.TimeoutError:
+                _LOGGER.debug(
+                    "Timed out waiting for a Watchtower update finished event "
+                    "for %s; clearing in_progress anyway",
+                    self._container_name,
+                )
+        finally:
+            unsub()
+            self._attr_in_progress = False
+            self.async_write_ha_state()
+            await self.coordinator.async_request_refresh()

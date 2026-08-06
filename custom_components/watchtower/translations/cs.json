@@ -1,0 +1,115 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojení k Watchtower",
+        "data": {
+          "url": "URL (např. http://192.168.1.10:8080)",
+          "api_token": "API token",
+          "events_token": "Events API token (volitelné, zatím se nepoužívá)",
+          "verify_ssl": "Ověřovat SSL certifikát"
+        }
+      },
+      "reconfigure": {
+        "title": "Znovu nastavit připojení k Watchtower",
+        "data": {
+          "url": "URL (např. http://192.168.1.10:8080)",
+          "api_token": "API token",
+          "events_token": "Events API token (volitelné, zatím se nepoužívá)",
+          "verify_ssl": "Ověřovat SSL certifikát"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nepodařilo se připojit k Watchtower.",
+      "invalid_auth": "Neplatný API token.",
+      "unknown": "Neočekávaná chyba."
+    },
+    "abort": {
+      "already_configured": "Tato instance Watchtower je již nastavená.",
+      "reconfigure_successful": "Nastavení připojení bylo aktualizováno."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Chování integrace",
+        "data": {
+          "data_poll_interval": "Interval načítání dat (sekundy)",
+          "auto_check_enabled": "Automaticky kontrolovat aktualizace",
+          "auto_check_interval": "Interval automatické kontroly (minuty)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "container_update": {
+        "name": "Aktualizace"
+      }
+    },
+    "button": {
+      "check_container": {
+        "name": "Zkontrolovat aktualizaci"
+      },
+      "update_container": {
+        "name": "Aktualizovat"
+      },
+      "check_all": {
+        "name": "Zkontrolovat vše"
+      },
+      "update_all": {
+        "name": "Aktualizovat vše"
+      }
+    },
+    "sensor": {
+      "digest": {
+        "name": "Digest image"
+      },
+      "configuration": {
+        "name": "Konfigurace"
+      },
+      "last_scan_scanned": {
+        "name": "Poslední kontrola: zkontrolováno"
+      },
+      "last_scan_updated": {
+        "name": "Poslední kontrola: aktualizováno"
+      },
+      "last_scan_failed": {
+        "name": "Poslední kontrola: selhalo"
+      },
+      "last_scan_restarted": {
+        "name": "Poslední kontrola: restartováno"
+      },
+      "last_scan_skipped": {
+        "name": "Poslední kontrola: přeskočeno"
+      },
+      "events_debug": {
+        "name": "Diagnostika events"
+      }
+    },
+    "binary_sensor": {
+      "monitoring_enabled": {
+        "name": "Sledování povoleno"
+      },
+      "monitor_only": {
+        "name": "Jen sledovat (bez aktualizace)"
+      },
+      "no_pull": {
+        "name": "Bez stahování image"
+      },
+      "running": {
+        "name": "Běží"
+      },
+      "connectivity": {
+        "name": "Připojení"
+      },
+      "scanning": {
+        "name": "Probíhá kontrola"
+      },
+      "updating": {
+        "name": "Probíhá aktualizace"
+      }
+    }
+  }
+}

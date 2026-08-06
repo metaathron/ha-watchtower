@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.trash_delete_me_manually/

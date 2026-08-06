@@ -1,0 +1,202 @@
+"""Data update coordinator for the Watchtower integration.
+
+There are two distinct cadences at play here:
+
+- "data poll": cheap, read-only calls (/v1/containers/details, /v1/config,
+  /v1/status) that just refresh what Home Assistant displays. Driven by the
+  coordinator's own `update_interval`.
+- "check": a /v1/check call that makes Watchtower query the upstream image
+  registry. This is more expensive/rate-limit-sensitive, so it only runs
+  when explicitly requested (a button press) or, if the user opted in via
+  the options flow, on its own separate schedule (see __init__.py).
+
+Registry check results and SSE debug/event state are cached on the
+coordinator instance and merged into a fresh WatchtowerData snapshot on
+every data poll, since /v1/containers/details doesn't itself include
+update-availability or event information.
+
+SSE events (see events.py) are global, not scoped to a specific container:
+`scan_started`/`scan_completed` fire while Watchtower is looking for
+updates (both from /v1/check and the internal scheduled scan), and
+`update_started`/`update_completed`/`update_failed` fire while it's
+actually applying one. We use these two facts:
+
+1. `scan_completed`/`update_completed`/`update_failed` mean container state
+   likely changed - trigger a prompt data refresh instead of waiting for
+   the next scheduled poll.
+2. `update_completed`/`update_failed` mean *some* update just finished -
+   broadcast a dispatcher signal so any update entity currently showing
+   `in_progress` (because the user pressed Install) can clear that flag.
+   Since the event carries no container name, every in-progress entity
+   reacts to it, even if only one of them was actually responsible.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import WatchtowerApiClient, WatchtowerApiError, WatchtowerAuthError
+from .const import DOMAIN, signal_update_finished
+
+if TYPE_CHECKING:
+    from .events import WatchtowerEvent
+
+_LOGGER = logging.getLogger(__name__)
+
+# SSE event types after which container/config/status data likely changed.
+_REFRESH_TRIGGER_EVENTS = {"scan_completed", "update_completed", "update_failed"}
+# SSE event types that mean "an update just finished" (successfully or
+# not) - see signal_update_finished() / update.py.
+_UPDATE_FINISHED_EVENTS = {"update_completed", "update_failed"}
+
+_DEFAULT_EVENTS_STATE: dict[str, Any] = {
+    "status": "disabled",
+    "scanning": False,
+    "updating": False,
+}
+
+
+@dataclass
+class WatchtowerData:
+    """Snapshot of everything the integration knows about the Watchtower instance."""
+
+    containers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    config: dict[str, Any] = field(default_factory=dict)
+    status: dict[str, Any] = field(default_factory=dict)
+    # Debug/event state for the /v1/events (SSE) stream; see events.py.
+    events: dict[str, Any] = field(default_factory=lambda: dict(_DEFAULT_EVENTS_STATE))
+
+
+class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
+    """Coordinates polling of Watchtower state and on-demand/scheduled checks."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        client: WatchtowerApiClient,
+        entry_id: str,
+        data_poll_interval: int,
+    ) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=DOMAIN,
+            update_interval=timedelta(seconds=data_poll_interval),
+        )
+        self.client = client
+        self.entry_id = entry_id
+        # Last known registry-check result per container name. Kept around
+        # between data polls since /v1/containers/details doesn't report it.
+        self._last_check_results: dict[str, dict[str, Any]] = {}
+        # Last known SSE connection status / most recent event, see events.py.
+        self._events_state: dict[str, Any] = dict(_DEFAULT_EVENTS_STATE)
+
+    async def _async_update_data(self) -> WatchtowerData:
+        """Fetch cheap, read-only data from Watchtower (no registry calls)."""
+        try:
+            containers = await self.client.async_get_containers_details()
+            config = await self.client.async_get_config()
+            status = await self.client.async_get_status()
+        except WatchtowerAuthError as err:
+            raise UpdateFailed(f"Authentication failed: {err}") from err
+        except WatchtowerApiError as err:
+            raise UpdateFailed(f"Error communicating with Watchtower: {err}") from err
+
+        merged: dict[str, dict[str, Any]] = {}
+        for container in containers:
+            name = container.get("name")
+            if not name:
+                continue
+            merged[name] = {**container, **self._last_check_results.get(name, {})}
+
+        return WatchtowerData(
+            containers=merged,
+            config=config,
+            status=status,
+            events=dict(self._events_state),
+        )
+
+    async def async_run_check(self, container: str | None = None) -> None:
+        """Trigger a registry check (all containers, or one specific container).
+
+        Merges the result into the cached data immediately, so entities don't
+        have to wait for the next scheduled data poll to reflect it.
+        """
+        results = await self.client.async_check(container=container)
+        for result in results:
+            name = result.get("name")
+            if not name:
+                continue
+            self._last_check_results[name] = {
+                "update_available": result.get("update_available"),
+                "latest_image_id": result.get("latest_image_id"),
+                "latest_digest": result.get("latest_digest"),
+                "check_timestamp": result.get("timestamp"),
+            }
+
+        if self.data is not None:
+            for name, extra in self._last_check_results.items():
+                if name in self.data.containers:
+                    self.data.containers[name].update(extra)
+            self.async_set_updated_data(self.data)
+
+    async def async_trigger_update(self, container_name: str | None = None) -> None:
+        """Trigger a Watchtower update, optionally for exactly one container.
+
+        `/v1/update` matches its `container` parameter as a Go regex, so a
+        single container name is anchored here to avoid accidentally
+        matching other containers with an overlapping name.
+        """
+        pattern = f"^{re.escape(container_name)}$" if container_name else None
+        await self.client.async_update(container_pattern=pattern)
+
+    async def async_record_event_status(
+        self, status: str, error: str | None = None
+    ) -> None:
+        """Record the current connection status of the /v1/events stream."""
+        self._events_state["status"] = status
+        self._events_state["last_error"] = error
+        self._push_events_update()
+
+    async def async_record_event(self, event: WatchtowerEvent) -> None:
+        """Record the most recently received /v1/events message and react to it."""
+        self._events_state.update(
+            {
+                "last_event_type": event.event_type,
+                "last_event_raw": event.raw_data,
+                "last_event_data": event.data,
+                "last_event_at": dt_util.utcnow().isoformat(),
+            }
+        )
+
+        if event.event_type == "scan_started":
+            self._events_state["scanning"] = True
+        elif event.event_type == "scan_completed":
+            self._events_state["scanning"] = False
+        elif event.event_type == "update_started":
+            self._events_state["updating"] = True
+        elif event.event_type in _UPDATE_FINISHED_EVENTS:
+            self._events_state["updating"] = False
+
+        self._push_events_update()
+
+        if event.event_type in _UPDATE_FINISHED_EVENTS:
+            # Global, not per-container - see signal_update_finished().
+            async_dispatcher_send(self.hass, signal_update_finished(self.entry_id))
+
+        if event.event_type in _REFRESH_TRIGGER_EVENTS:
+            await self.async_request_refresh()
+
+    def _push_events_update(self) -> None:
+        if self.data is not None:
+            self.data.events = dict(self._events_state)
+            self.async_set_updated_data(self.data)

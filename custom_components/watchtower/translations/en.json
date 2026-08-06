@@ -1,0 +1,115 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Watchtower",
+        "data": {
+          "url": "URL (e.g. http://192.168.1.10:8080)",
+          "api_token": "API token",
+          "events_token": "Events API token (optional, reserved for upcoming live event support)",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Watchtower connection",
+        "data": {
+          "url": "URL (e.g. http://192.168.1.10:8080)",
+          "api_token": "API token",
+          "events_token": "Events API token (optional, reserved for upcoming live event support)",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to Watchtower.",
+      "invalid_auth": "Invalid API token.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This Watchtower instance is already configured.",
+      "reconfigure_successful": "Connection settings updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Watchtower behavior",
+        "data": {
+          "data_poll_interval": "Data poll interval (seconds)",
+          "auto_check_enabled": "Automatically check for updates",
+          "auto_check_interval": "Automatic check interval (minutes)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "container_update": {
+        "name": "Update"
+      }
+    },
+    "button": {
+      "check_container": {
+        "name": "Check for update"
+      },
+      "update_container": {
+        "name": "Update"
+      },
+      "check_all": {
+        "name": "Check all"
+      },
+      "update_all": {
+        "name": "Update all"
+      }
+    },
+    "sensor": {
+      "digest": {
+        "name": "Image digest"
+      },
+      "configuration": {
+        "name": "Configuration"
+      },
+      "last_scan_scanned": {
+        "name": "Last scan scanned"
+      },
+      "last_scan_updated": {
+        "name": "Last scan updated"
+      },
+      "last_scan_failed": {
+        "name": "Last scan failed"
+      },
+      "last_scan_restarted": {
+        "name": "Last scan restarted"
+      },
+      "last_scan_skipped": {
+        "name": "Last scan skipped"
+      },
+      "events_debug": {
+        "name": "Events debug"
+      }
+    },
+    "binary_sensor": {
+      "monitoring_enabled": {
+        "name": "Monitoring enabled"
+      },
+      "monitor_only": {
+        "name": "Monitor only"
+      },
+      "no_pull": {
+        "name": "No pull"
+      },
+      "running": {
+        "name": "Running"
+      },
+      "connectivity": {
+        "name": "Connectivity"
+      },
+      "scanning": {
+        "name": "Scanning"
+      },
+      "updating": {
+        "name": "Updating"
+      }
+    }
+  }
+}
