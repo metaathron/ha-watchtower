@@ -17,11 +17,11 @@ the integration currently depends on this data; treat it as diagnostic only.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 import contextlib
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 import aiohttp
@@ -127,9 +127,7 @@ class WatchtowerEventListener:
                     async for raw_line in response.content:
                         if self._stopped:
                             break
-                        line = raw_line.decode("utf-8", errors="replace").rstrip(
-                            "\r\n"
-                        )
+                        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
                         if line == "":
                             # Blank line = end of one event.
                             if data_lines:

@@ -15,12 +15,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import BooleanSelector
+import voluptuous as vol
 
 from .api import (
     WatchtowerApiClient,
@@ -59,9 +58,7 @@ def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(CONF_URL, default=defaults.get(CONF_URL, "")): str,
-            vol.Required(
-                CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")
-            ): str,
+            vol.Required(CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")): str,
             # Optional: enables the Scanning/Updating sensors, the Events
             # debug sensor, and prompt data refresh on scan/update
             # completion. Safe to leave blank - those features just stay

@@ -39,7 +39,9 @@ async def async_setup_entry(
                 continue
             new_entities.extend(
                 [
-                    WatchtowerMonitoringEnabledSensor(coordinator, entry.entry_id, name),
+                    WatchtowerMonitoringEnabledSensor(
+                        coordinator, entry.entry_id, name
+                    ),
                     WatchtowerMonitorOnlySensor(coordinator, entry.entry_id, name),
                     WatchtowerNoPullSensor(coordinator, entry.entry_id, name),
                     WatchtowerRunningSensor(coordinator, entry.entry_id, name),

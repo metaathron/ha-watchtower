@@ -136,7 +136,7 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
             await self.coordinator.async_trigger_update(self._container_name)
             try:
                 await asyncio.wait_for(finished.wait(), timeout=UPDATE_FINISHED_TIMEOUT)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 _LOGGER.debug(
                     "Timed out waiting for a Watchtower update finished event "
                     "for %s; clearing in_progress anyway",
