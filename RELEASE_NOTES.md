@@ -1,0 +1,22 @@
+## Unreleased
+
+### Fixed
+
+- Icons have the sizes Home Assistant asks for, including a high resolution version.
+
+### Changed
+
+- **Requires Home Assistant 2026.8 or newer.** Container devices are now linked to the Watchtower device in the way Home Assistant requires from 2027.8 on.
+- Releases now include `watchtower.zip`, which HACS installs.
+
+### Development
+
+- Added tests, linting and Dependabot.
+
+## v1.0.1
+
+Config flow repair
+
+## v1.0.0
+
+Initial release
