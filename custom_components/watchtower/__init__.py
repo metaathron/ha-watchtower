@@ -27,7 +27,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import WatchtowerCoordinator
-from .entity import CONTAINER_ID_INFIX
+from .entity import CONTAINER_ID_INFIX, server_device_fields
 from .events import WatchtowerEventListener
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,6 +54,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    # Registered up front, so that the container devices can be linked to it.
+    coordinator.server_device_id = (
+        dr.async_get(hass)
+        .async_get_or_create(
+            config_entry_id=entry.entry_id, **server_device_fields(entry.entry_id)
+        )
+        .id
+    )
 
     if entry.options.get(CONF_AUTO_CHECK_ENABLED, DEFAULT_AUTO_CHECK_ENABLED):
         auto_check_interval_minutes = entry.options.get(

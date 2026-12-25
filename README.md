@@ -76,7 +76,7 @@ anytime from the integration's **Configure** option.
   `WATCHTOWER_HTTP_API_EVENTS_TOKEN` unset if you don't want those). All
   must be reachable with the same `WATCHTOWER_HTTP_API_TOKEN` (`events`
   additionally accepts `WATCHTOWER_HTTP_API_EVENTS_TOKEN`).
-- Home Assistant 2024.10 or newer (uses the config entry "Reconfigure" flow).
+- Home Assistant 2026.8 or newer.
 
 ---
 

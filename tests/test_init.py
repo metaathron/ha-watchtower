@@ -175,7 +175,9 @@ async def test_containers_are_added_and_removed(
 
     # A container called "server" must not collide with Watchtower itself.
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert {device.name for device in devices} == {"Watchtower", "server"}
+    by_name = {device.name: device for device in devices}
+    assert by_name.keys() == {"Watchtower", "server"}
+    assert by_name["server"].via_device_id == by_name["Watchtower"].id
     assert hass.states.get(UPDATE) is None
     assert hass.states.get("update.server_update")
 

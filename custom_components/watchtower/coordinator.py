@@ -79,6 +79,9 @@ class WatchtowerData:
 class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
     """Coordinates polling of Watchtower state and on-demand/scheduled checks."""
 
+    # Registry ID of the server device, which the container devices are linked to.
+    server_device_id: str
+
     def __init__(
         self,
         hass: HomeAssistant,

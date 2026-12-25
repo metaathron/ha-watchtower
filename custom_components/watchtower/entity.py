@@ -3,7 +3,7 @@
 Two device "shapes" are used throughout this integration:
 
 - One device per monitored container (including the Watchtower container
-  itself), linked via `via_device` to...
+  itself), linked via `via_device_id` to...
 - ...a single synthetic "Watchtower" server device representing the
   Watchtower instance/API as a whole (config, last scan summary, connectivity,
   check-all/update-all buttons).
@@ -31,6 +31,15 @@ def server_unique_id(entry_id: str) -> str:
     return f"{entry_id}_{SERVER_DEVICE_ID}"
 
 
+def server_device_fields(entry_id: str) -> dict[str, Any]:
+    """Describe the device of the Watchtower instance itself."""
+    return {
+        "identifiers": {(DOMAIN, server_unique_id(entry_id))},
+        "name": "Watchtower",
+        "manufacturer": MANUFACTURER,
+    }
+
+
 def container_unique_id(entry_id: str, container_name: str) -> str:
     """Return the stable identifier used for one container's device."""
     return f"{entry_id}{CONTAINER_ID_INFIX}{container_name}"
@@ -44,11 +53,7 @@ class WatchtowerServerEntity(CoordinatorEntity[WatchtowerCoordinator]):
     def __init__(self, coordinator: WatchtowerCoordinator, entry_id: str) -> None:
         super().__init__(coordinator)
         self._entry_id = entry_id
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, server_unique_id(entry_id))},
-            name="Watchtower",
-            manufacturer=MANUFACTURER,
-        )
+        self._attr_device_info = DeviceInfo(**server_device_fields(entry_id))
 
 
 class WatchtowerContainerEntity(CoordinatorEntity[WatchtowerCoordinator]):
@@ -71,7 +76,7 @@ class WatchtowerContainerEntity(CoordinatorEntity[WatchtowerCoordinator]):
             name=container_name,
             manufacturer=MANUFACTURER,
             model=container.get("image"),
-            via_device=(DOMAIN, server_unique_id(entry_id)),
+            via_device_id=coordinator.server_device_id,
         )
 
     @property
