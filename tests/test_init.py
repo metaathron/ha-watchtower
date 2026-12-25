@@ -1,0 +1,208 @@
+"""Tests for setting up an entry and for its entities."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from unittest.mock import AsyncMock
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.watchtower.api import (
+    WatchtowerAuthError,
+    WatchtowerConnectionError,
+)
+from custom_components.watchtower.const import (
+    CONF_AUTO_CHECK_ENABLED,
+    CONF_AUTO_CHECK_INTERVAL,
+    DOMAIN,
+)
+from custom_components.watchtower.events import WatchtowerEvent
+
+from .conftest import container, setup_entry
+
+UPDATE = "update.grafana_update"
+
+
+def _entity_id(hass: HomeAssistant, domain: str, key: str) -> str:
+    """Find an entity by its translation key."""
+    return next(
+        entity.entity_id
+        for entity in er.async_get(hass).entities.values()
+        if entity.domain == domain and entity.translation_key == key
+    )
+
+
+async def test_setup_and_unload(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """An entry can be set up and unloaded."""
+    await setup_entry(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.parametrize(
+    "error", [WatchtowerAuthError("no"), WatchtowerConnectionError("down")]
+)
+async def test_unreachable_at_startup_retries_setup(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, error: Exception
+) -> None:
+    """Setup is retried when Watchtower does not answer properly."""
+    client.async_get_containers_details.side_effect = error
+    await setup_entry(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_entities(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """The instance and its containers are exposed as entities."""
+    await setup_entry(hass, entry)
+
+    def state(domain: str, key: str) -> str:
+        return hass.states.get(_entity_id(hass, domain, key)).state
+
+    assert state("sensor", "configuration") == "all containers"
+    assert state("sensor", "last_scan_scanned") == "8"
+    assert state("sensor", "last_scan_updated") == "1"
+    assert state("sensor", "events_debug") == "disabled_no_token"
+    assert state("binary_sensor", "connectivity") == STATE_ON
+    assert state("binary_sensor", "running") == STATE_ON
+    # Nothing was checked yet, so no update may be reported.
+    assert hass.states.get(UPDATE).state == STATE_OFF
+
+
+async def test_check_reveals_update(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """A check of one container updates its update entity and survives a poll."""
+    await setup_entry(hass, entry)
+    await hass.services.async_call(
+        "button",
+        "press",
+        {ATTR_ENTITY_ID: _entity_id(hass, "button", "check_container")},
+        blocking=True,
+    )
+    client.async_check.assert_awaited_once_with(container="grafana")
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_ON
+    assert state.attributes["installed_version"] == "aaaaaaaaaaaa"
+    assert state.attributes["latest_version"] == "bbbbbbbbbbbb"
+
+    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    assert hass.states.get(UPDATE).state == STATE_ON
+
+
+async def test_update_targets_exactly_one_container(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """The name is escaped and anchored, because Watchtower takes a regex."""
+    client.async_get_containers_details.return_value = [container("my.app")]
+    await setup_entry(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    await coordinator.async_trigger_update("my.app")
+    client.async_update.assert_awaited_with(container_pattern=r"^my\.app$")
+    await coordinator.async_trigger_update()
+    client.async_update.assert_awaited_with(container_pattern=None)
+
+
+async def test_install_is_in_progress_until_watchtower_finishes(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """The progress is cleared by the event Watchtower sends."""
+    await setup_entry(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    await coordinator.async_run_check()
+
+    task = hass.async_create_task(
+        hass.services.async_call(
+            "update", "install", {ATTR_ENTITY_ID: UPDATE}, blocking=True
+        )
+    )
+    while not client.async_update.await_count:
+        await asyncio.sleep(0)
+    assert hass.states.get(UPDATE).attributes["in_progress"] is True
+
+    await coordinator.async_record_event(WatchtowerEvent("update_completed", "{}"))
+    await task
+    assert hass.states.get(UPDATE).attributes["in_progress"] is False
+    client.async_update.assert_awaited_once_with(container_pattern="^grafana$")
+
+
+async def test_events_drive_activity_sensors(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Scanning and Updating follow the event stream."""
+    await setup_entry(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    for event, sensor, expected in (
+        ("scan_started", "scanning", STATE_ON),
+        ("scan_completed", "scanning", STATE_OFF),
+        ("update_started", "updating", STATE_ON),
+        ("update_failed", "updating", STATE_OFF),
+    ):
+        await coordinator.async_record_event(WatchtowerEvent(event, "not json"))
+        await hass.async_block_till_done()
+        entity_id = _entity_id(hass, "binary_sensor", sensor)
+        assert hass.states.get(entity_id).state == expected, event
+
+
+async def test_containers_are_added_and_removed(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Devices follow the containers Watchtower reports."""
+    await setup_entry(hass, entry)
+    client.async_get_containers_details.return_value = [container("server")]
+    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await hass.async_block_till_done()
+
+    # A container called "server" must not collide with Watchtower itself.
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert {device.name for device in devices} == {"Watchtower", "server"}
+    assert hass.states.get(UPDATE) is None
+    assert hass.states.get("update.server_update")
+
+
+async def test_outage(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Containers do not keep old values while Watchtower is down."""
+    await setup_entry(hass, entry)
+    client.async_get_containers_details.side_effect = WatchtowerConnectionError("down")
+    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(UPDATE).state == STATE_UNAVAILABLE
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_automatic_check(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, enabled: bool
+) -> None:
+    """The registry is only checked on a schedule when the user asks for it."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_AUTO_CHECK_ENABLED: enabled, CONF_AUTO_CHECK_INTERVAL: 5}
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
+    await hass.async_block_till_done()
+    assert client.async_check.await_count == int(enabled)

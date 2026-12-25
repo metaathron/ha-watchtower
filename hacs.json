@@ -1,5 +1,8 @@
 {
   "name": "Watchtower",
+  "filename": "watchtower.zip",
+  "hide_default_branch": true,
+  "zip_release": true,
   "render_readme": true,
   "homeassistant": "2024.10.0"
 }
