@@ -1,5 +1,10 @@
 ## v1.1.0
 
+### New
+
+- When Watchtower refuses the API token, Home Assistant asks for a new one.
+- Diagnostics can be downloaded from the page of the integration. Names of containers, addresses and tokens are hidden.
+
 ### Fixed
 
 - The **Connectivity** sensor turns off during an outage instead of becoming unavailable.
@@ -14,6 +19,7 @@
 
 ### Development
 
+- The installation steps in the README are hidden in the Home Assistant Marketplace.
 - Tightened the permissions of the GitHub workflows, pinned the actions they use and added a security policy.
 - Added tests, linting and Dependabot.
 
