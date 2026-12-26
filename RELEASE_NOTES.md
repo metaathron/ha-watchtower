@@ -6,6 +6,7 @@
 
 ### Changed
 
+- Added the category shown in the Home Assistant Marketplace.
 - **Requires Home Assistant 2026.8 or newer.** Container devices are now linked to the Watchtower device in the way Home Assistant requires from 2027.8 on.
 - Releases now include `watchtower.zip`, which HACS installs.
 
