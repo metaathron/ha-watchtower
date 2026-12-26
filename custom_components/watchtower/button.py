@@ -5,23 +5,23 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.button import ButtonEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .coordinator import WatchtowerCoordinator
+from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
 from .entity import WatchtowerContainerEntity, WatchtowerServerEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: WatchtowerConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the server-wide buttons plus Check/Update buttons per container."""
-    coordinator: WatchtowerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     known: set[str] = set()
 
     async_add_entities(
@@ -91,11 +91,6 @@ class WatchtowerUpdateContainerButton(WatchtowerContainerEntity, ButtonEntity):
     ) -> None:
         super().__init__(coordinator, entry_id, container_name)
         self._attr_unique_id = f"{entry_id}_{container_name}_update_button"
-        # Explicit, so the entity_id is deterministic and clearly reflects
-        # what it does (e.g. button.grafana_update), rather than whatever
-        # HA would otherwise derive from the translated name at first
-        # registration.
-        self._attr_suggested_object_id = f"{container_name}_update"
 
     async def async_press(self) -> None:
         await self.coordinator.async_trigger_update(self._container_name)

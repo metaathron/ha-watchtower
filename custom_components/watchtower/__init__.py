@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import timedelta
 import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -26,7 +25,7 @@ from .const import (
     DEFAULT_DATA_POLL_INTERVAL,
     DOMAIN,
 )
-from .coordinator import WatchtowerCoordinator
+from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
 from .entity import CONTAINER_ID_INFIX, server_device_fields
 from .events import WatchtowerEventListener
 
@@ -40,7 +39,7 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -> bool:
     """Set up Watchtower from a config entry."""
     session = async_get_clientsession(hass, verify_ssl=entry.data[CONF_VERIFY_SSL])
     client = WatchtowerApiClient(
@@ -53,7 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = WatchtowerCoordinator(hass, client, entry.entry_id, poll_interval)
     await coordinator.async_config_entry_first_refresh()
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    entry.runtime_data = coordinator
 
     # Registered up front, so that the container devices can be linked to it.
     coordinator.server_device_id = (
@@ -124,7 +123,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_prune_stale_container_devices(
-    hass: HomeAssistant, entry: ConfigEntry, coordinator: WatchtowerCoordinator
+    hass: HomeAssistant,
+    entry: WatchtowerConfigEntry,
+    coordinator: WatchtowerCoordinator,
 ) -> None:
     """Remove devices for containers Watchtower no longer reports."""
     device_reg = dr.async_get(hass)
@@ -142,14 +143,13 @@ async def _async_prune_stale_container_devices(
             break
 
 
-async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def _async_reload_entry(
+    hass: HomeAssistant, entry: WatchtowerConfigEntry
+) -> None:
     """Reload the entry whenever its options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

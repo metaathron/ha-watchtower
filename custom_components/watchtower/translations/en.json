@@ -10,6 +10,13 @@
           "verify_ssl": "Verify SSL certificate"
         }
       },
+      "reauth_confirm": {
+        "title": "Enter a new API token",
+        "description": "Watchtower at {name} refused the stored API token.",
+        "data": {
+          "api_token": "API token"
+        }
+      },
       "reconfigure": {
         "title": "Reconfigure Watchtower connection",
         "data": {
@@ -26,6 +33,7 @@
       "unknown": "Unexpected error."
     },
     "abort": {
+      "reauth_successful": "The new credentials work.",
       "already_configured": "This Watchtower instance is already configured.",
       "reconfigure_successful": "Connection settings updated."
     }

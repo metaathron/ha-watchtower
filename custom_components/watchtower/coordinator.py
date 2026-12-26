@@ -39,7 +39,9 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -51,6 +53,8 @@ if TYPE_CHECKING:
     from .events import WatchtowerEvent
 
 _LOGGER = logging.getLogger(__name__)
+
+type WatchtowerConfigEntry = ConfigEntry[WatchtowerCoordinator]
 
 # SSE event types after which container/config/status data likely changed.
 _REFRESH_TRIGGER_EVENTS = {"scan_completed", "update_completed", "update_failed"}
@@ -110,7 +114,7 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
             config = await self.client.async_get_config()
             status = await self.client.async_get_status()
         except WatchtowerAuthError as err:
-            raise UpdateFailed(f"Authentication failed: {err}") from err
+            raise ConfigEntryAuthFailed(str(err)) from err
         except WatchtowerApiError as err:
             raise UpdateFailed(f"Error communicating with Watchtower: {err}") from err
 

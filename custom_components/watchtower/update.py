@@ -7,13 +7,12 @@ import logging
 from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, UPDATE_FINISHED_TIMEOUT, signal_update_finished
-from .coordinator import WatchtowerCoordinator
+from .const import UPDATE_FINISHED_TIMEOUT, signal_update_finished
+from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
 from .entity import WatchtowerContainerEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,7 +34,9 @@ def _short_digest(digest: str | None) -> str | None:
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: WatchtowerConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up update entities for each currently known container, and keep
     adding new ones as Watchtower reports containers we haven't seen yet.
@@ -44,7 +45,7 @@ async def async_setup_entry(
     again (its previous device/entities were removed by the central
     cleanup routine in __init__.py).
     """
-    coordinator: WatchtowerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     known: set[str] = set()
 
     def _sync_entities() -> None:

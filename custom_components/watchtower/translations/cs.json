@@ -10,6 +10,13 @@
           "verify_ssl": "Ověřovat SSL certifikát"
         }
       },
+      "reauth_confirm": {
+        "title": "Zadejte nový API token",
+        "description": "Watchtower na adrese {name} odmítl uložený API token.",
+        "data": {
+          "api_token": "API token"
+        }
+      },
       "reconfigure": {
         "title": "Znovu nastavit připojení k Watchtower",
         "data": {
@@ -26,6 +33,7 @@
       "unknown": "Neočekávaná chyba."
     },
     "abort": {
+      "reauth_successful": "Nové přihlašovací údaje fungují.",
       "already_configured": "Tato instance Watchtower je již nastavená.",
       "reconfigure_successful": "Nastavení připojení bylo aktualizováno."
     }

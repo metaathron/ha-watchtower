@@ -21,13 +21,11 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.watchtower.api import (
-    WatchtowerAuthError,
     WatchtowerConnectionError,
 )
 from custom_components.watchtower.const import (
     CONF_AUTO_CHECK_ENABLED,
     CONF_AUTO_CHECK_INTERVAL,
-    DOMAIN,
 )
 from custom_components.watchtower.events import WatchtowerEvent
 
@@ -56,14 +54,11 @@ async def test_setup_and_unload(
     assert entry.state is ConfigEntryState.NOT_LOADED
 
 
-@pytest.mark.parametrize(
-    "error", [WatchtowerAuthError("no"), WatchtowerConnectionError("down")]
-)
 async def test_unreachable_at_startup_retries_setup(
-    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, error: Exception
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
 ) -> None:
     """Setup is retried when Watchtower does not answer properly."""
-    client.async_get_containers_details.side_effect = error
+    client.async_get_containers_details.side_effect = WatchtowerConnectionError("down")
     await setup_entry(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
@@ -104,7 +99,7 @@ async def test_check_reveals_update(
     assert state.attributes["installed_version"] == "aaaaaaaaaaaa"
     assert state.attributes["latest_version"] == "bbbbbbbbbbbb"
 
-    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await entry.runtime_data.async_refresh()
     assert hass.states.get(UPDATE).state == STATE_ON
 
 
@@ -114,7 +109,7 @@ async def test_update_targets_exactly_one_container(
     """The name is escaped and anchored, because Watchtower takes a regex."""
     client.async_get_containers_details.return_value = [container("my.app")]
     await setup_entry(hass, entry)
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     await coordinator.async_trigger_update("my.app")
     client.async_update.assert_awaited_with(container_pattern=r"^my\.app$")
@@ -127,7 +122,7 @@ async def test_install_is_in_progress_until_watchtower_finishes(
 ) -> None:
     """The progress is cleared by the event Watchtower sends."""
     await setup_entry(hass, entry)
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     await coordinator.async_run_check()
 
     task = hass.async_create_task(
@@ -150,7 +145,7 @@ async def test_events_drive_activity_sensors(
 ) -> None:
     """Scanning and Updating follow the event stream."""
     await setup_entry(hass, entry)
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     for event, sensor, expected in (
         ("scan_started", "scanning", STATE_ON),
@@ -170,7 +165,7 @@ async def test_containers_are_added_and_removed(
     """Devices follow the containers Watchtower reports."""
     await setup_entry(hass, entry)
     client.async_get_containers_details.return_value = [container("server")]
-    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
 
     # A container called "server" must not collide with Watchtower itself.
@@ -188,7 +183,7 @@ async def test_outage(
     """Watchtower is reported as disconnected, without old container values."""
     await setup_entry(hass, entry)
     client.async_get_containers_details.side_effect = WatchtowerConnectionError("down")
-    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(UPDATE).state == STATE_UNAVAILABLE
     (connectivity,) = (

@@ -6,20 +6,20 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .coordinator import WatchtowerCoordinator
+from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
 from .entity import WatchtowerContainerEntity, WatchtowerServerEntity
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: WatchtowerConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: WatchtowerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     known: set[str] = set()
 
     async_add_entities(
