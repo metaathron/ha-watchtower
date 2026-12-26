@@ -121,6 +121,11 @@ class WatchtowerConnectivitySensor(WatchtowerServerEntity, BinarySensorEntity):
         self._attr_unique_id = f"{entry_id}_connectivity"
 
     @property
+    def available(self) -> bool:
+        """Stay available during an outage, to report it as disconnected."""
+        return True
+
+    @property
     def is_on(self) -> bool:
         return self.coordinator.last_update_success
 

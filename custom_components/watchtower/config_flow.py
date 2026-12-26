@@ -18,7 +18,12 @@ from typing import Any
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import BooleanSelector
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 import voluptuous as vol
 
 from .api import (
@@ -46,9 +51,12 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Hidden while typing; the eye icon in the field shows the value.
+SECRET = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
 
 def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
-    # Deliberately plain `str`/`BooleanSelector` fields only - anything else
+    # Deliberately plain `str` and selector fields only - anything else
     # (e.g. a custom function wrapped in vol.All) can't be serialized by
     # Home Assistant's voluptuous_serialize into a form description for the
     # frontend, and the whole step fails to load with a 500 error before the
@@ -58,14 +66,16 @@ def _connection_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(CONF_URL, default=defaults.get(CONF_URL, "")): str,
-            vol.Required(CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")): str,
+            vol.Required(
+                CONF_API_TOKEN, default=defaults.get(CONF_API_TOKEN, "")
+            ): SECRET,
             # Optional: enables the Scanning/Updating sensors, the Events
             # debug sensor, and prompt data refresh on scan/update
             # completion. Safe to leave blank - those features just stay
             # idle without it.
             vol.Optional(
                 CONF_EVENTS_TOKEN, default=defaults.get(CONF_EVENTS_TOKEN, "")
-            ): str,
+            ): SECRET,
             vol.Required(
                 CONF_VERIFY_SSL,
                 default=defaults.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),

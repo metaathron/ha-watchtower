@@ -185,12 +185,18 @@ async def test_containers_are_added_and_removed(
 async def test_outage(
     hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
 ) -> None:
-    """Containers do not keep old values while Watchtower is down."""
+    """Watchtower is reported as disconnected, without old container values."""
     await setup_entry(hass, entry)
     client.async_get_containers_details.side_effect = WatchtowerConnectionError("down")
     await hass.data[DOMAIN][entry.entry_id].async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(UPDATE).state == STATE_UNAVAILABLE
+    (connectivity,) = (
+        state
+        for state in hass.states.async_all("binary_sensor")
+        if state.entity_id.endswith("_connectivity")
+    )
+    assert connectivity.state == STATE_OFF
 
 
 @pytest.mark.parametrize("enabled", [True, False])
