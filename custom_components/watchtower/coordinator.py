@@ -188,6 +188,10 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
         """Record the current connection status of the /v1/events stream."""
         self._events_state["status"] = status
         self._events_state["last_error"] = error
+        if status != "connected":
+            # The end of a running scan would be missed.
+            self._events_state["scanning"] = False
+            self._events_state["updating"] = False
         self._push_events_update()
 
     async def async_record_event(self, event: WatchtowerEvent) -> None:

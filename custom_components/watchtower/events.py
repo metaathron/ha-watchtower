@@ -31,6 +31,9 @@ _LOGGER = logging.getLogger(__name__)
 # Backoff between reconnect attempts, in seconds.
 _MIN_RECONNECT_DELAY = 5
 _MAX_RECONNECT_DELAY = 60
+# Watchtower sends a comment every 15 seconds, so a longer silence means that
+# the connection is dead, e.g. because the server lost power.
+_SILENCE_TIMEOUT = 60
 
 
 class WatchtowerEvent:
@@ -107,7 +110,9 @@ class WatchtowerEventListener:
             connected_at: float | None = None
             try:
                 await self._set_status("connecting")
-                timeout = aiohttp.ClientTimeout(total=None, sock_read=None)
+                timeout = aiohttp.ClientTimeout(
+                    total=None, sock_connect=30, sock_read=_SILENCE_TIMEOUT
+                )
                 async with self._session.get(
                     self._url, headers=self._headers, timeout=timeout
                 ) as response:
