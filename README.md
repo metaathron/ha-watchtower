@@ -106,8 +106,9 @@ One "Watchtower" server device holds:
   updated, failed, restarted, skipped.
 - A **Connectivity** binary sensor.
 - **Scanning** / **Updating** binary sensors, driven by `/v1/events` -
-  reflect whether Watchtower is currently looking for updates or applying
-  one (only active if an events token is configured).
+  reflect whether Watchtower is currently checking or updating containers, and
+  whether an update started from Home Assistant is running (only active if an
+  events token is configured).
 - An **Events debug** sensor showing the raw state of the `/v1/events`
   stream (connection status, last received event) - see "Notes" below.
 
@@ -120,9 +121,9 @@ One "Watchtower" server device holds:
   that just re-reads current state, and an optional **automatic check**
   (minutes, off by default) that actually queries the image registry via
   Watchtower.
-- When an events token is configured, `scan_completed`/`update_completed`/
-  `update_failed` events trigger an immediate data refresh instead of
-  waiting for the next scheduled poll, and drive the Scanning/Updating
+- When an events token is configured, the `scan_completed` and `scan_failed`
+  events trigger an immediate data refresh instead of waiting for the next
+  scheduled poll, and drive the Scanning/Updating
   sensors in real time.
 - Full configuration and reconfiguration from the UI, including connection
   settings and poll/check intervals, without removing and re-adding the
@@ -137,14 +138,14 @@ One "Watchtower" server device holds:
 - `update_available` / the latest digest are only known once a check has
   run (manually, or via the auto-check schedule); until then, entities show
   as up to date.
-- `/v1/events` support depends on your Watchtower version -
-  `scan_started`/`scan_completed`/`update_started`/`update_completed`/
-  `update_failed` need a reasonably recent build to fire for both
-  check-only and update runs. The Events debug sensor is there specifically
+- `/v1/events` needs Watchtower 1.20.0 or newer. It sends `scan_started` and
+  `scan_completed` or `scan_failed` for checks and for updates alike, so
+  updates that Watchtower starts by itself only turn on Scanning. The Events debug sensor is there specifically
   to verify what your instance actually sends.
-- Since Watchtower's update events aren't scoped to a specific container, an
-  update entity's `in_progress` state clears when *any* update finishes, not
-  necessarily the one it triggered.
+- An update entity shows its installation as in progress until the container
+  runs the new image or, with an events token, until Watchtower finishes a
+  scan. The events don't name a container, so it can be another scan than the
+  one it triggered.
 
 ---
 

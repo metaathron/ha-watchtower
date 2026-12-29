@@ -15,20 +15,16 @@ coordinator instance and merged into a fresh WatchtowerData snapshot on
 every data poll, since /v1/containers/details doesn't itself include
 update-availability or event information.
 
-SSE events (see events.py) are global, not scoped to a specific container:
-`scan_started`/`scan_completed` fire while Watchtower is looking for
-updates (both from /v1/check and the internal scheduled scan), and
-`update_started`/`update_completed`/`update_failed` fire while it's
-actually applying one. We use these two facts:
+SSE events (see events.py) are global, not scoped to a specific container.
+Watchtower sends `scan_started`, then `scan_completed` or `scan_failed`, both
+for a check and for an update; it has no event of its own for an update. The
+end of a scan means that:
 
-1. `scan_completed`/`update_completed`/`update_failed` mean container state
-   likely changed - trigger a prompt data refresh instead of waiting for
-   the next scheduled poll.
-2. `update_completed`/`update_failed` mean *some* update just finished -
-   broadcast a dispatcher signal so any update entity currently showing
-   `in_progress` (because the user pressed Install) can clear that flag.
-   Since the event carries no container name, every in-progress entity
-   reacts to it, even if only one of them was actually responsible.
+1. container state likely changed - trigger a prompt data refresh instead of
+   waiting for the next scheduled poll.
+2. an update started from Home Assistant likely finished - broadcast a
+   dispatcher signal so any update entity currently showing `in_progress`
+   can clear that flag. Every in-progress entity reacts to it.
 """
 
 from __future__ import annotations
@@ -47,7 +43,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import WatchtowerApiClient, WatchtowerApiError, WatchtowerAuthError
-from .const import DOMAIN, signal_update_finished
+from .const import DOMAIN, signal_scan_finished
 
 if TYPE_CHECKING:
     from .events import WatchtowerEvent
@@ -56,16 +52,9 @@ _LOGGER = logging.getLogger(__name__)
 
 type WatchtowerConfigEntry = ConfigEntry[WatchtowerCoordinator]
 
-# SSE event types after which container/config/status data likely changed.
-_REFRESH_TRIGGER_EVENTS = {
-    "scan_completed",
-    "scan_failed",
-    "update_completed",
-    "update_failed",
-}
-# SSE event types that mean "an update just finished" (successfully or
-# not) - see signal_update_finished() / update.py.
-_UPDATE_FINISHED_EVENTS = {"update_completed", "update_failed"}
+# SSE event types that end a check or an update, after which the data of the
+# containers likely changed - see also signal_scan_finished() / update.py.
+_SCAN_FINISHED_EVENTS = {"scan_completed", "scan_failed"}
 
 _DEFAULT_EVENTS_STATE: dict[str, Any] = {
     "status": "disabled",
@@ -169,7 +158,16 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
         matching other containers with an overlapping name.
         """
         pattern = f"^{re.escape(container_name)}$" if container_name else None
-        await self.client.async_update(container_pattern=pattern)
+        # Only the event stream tells when the update ends.
+        if self._events_state["status"] == "connected":
+            self._events_state["updating"] = True
+            self._push_events_update()
+        try:
+            await self.client.async_update(container_pattern=pattern)
+        except WatchtowerApiError:
+            self._events_state["updating"] = False
+            self._push_events_update()
+            raise
 
     async def async_record_event_status(
         self, status: str, error: str | None = None
@@ -192,20 +190,15 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
 
         if event.event_type == "scan_started":
             self._events_state["scanning"] = True
-        elif event.event_type in ("scan_completed", "scan_failed"):
+        elif event.event_type in _SCAN_FINISHED_EVENTS:
             self._events_state["scanning"] = False
-        elif event.event_type == "update_started":
-            self._events_state["updating"] = True
-        elif event.event_type in _UPDATE_FINISHED_EVENTS:
             self._events_state["updating"] = False
 
         self._push_events_update()
 
-        if event.event_type in _UPDATE_FINISHED_EVENTS:
-            # Global, not per-container - see signal_update_finished().
-            async_dispatcher_send(self.hass, signal_update_finished(self.entry_id))
-
-        if event.event_type in _REFRESH_TRIGGER_EVENTS:
+        if event.event_type in _SCAN_FINISHED_EVENTS:
+            # Global, not per-container - see signal_scan_finished().
+            async_dispatcher_send(self.hass, signal_scan_finished(self.entry_id))
             await self.async_request_refresh()
 
     def _push_events_update(self) -> None:

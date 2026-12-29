@@ -41,18 +41,18 @@ SERVER_DEVICE_ID = "server"
 
 MANUFACTURER = "Watchtower"
 
-# How long an update entity waits for an update_completed/update_failed SSE
-# event before giving up and clearing its own `in_progress` flag anyway
-# (SSE may not be configured, or the event may simply not arrive).
+# How long an update entity waits for the end of its update before giving up
+# and clearing its own `in_progress` flag anyway (e.g. the update failed and
+# the event stream isn't configured).
 UPDATE_FINISHED_TIMEOUT = 300  # seconds
 
 
-def signal_update_finished(entry_id: str) -> str:
-    """Dispatcher signal fired when a Watchtower update finishes.
+def signal_scan_finished(entry_id: str) -> str:
+    """Dispatcher signal fired when Watchtower finishes a check or an update.
 
-    Watchtower's update_completed/update_failed SSE events aren't scoped to
-    a specific container, so this can't target one entity - every update
-    entity currently showing `in_progress` listens for this same signal and
-    clears its own flag when it fires. See update.py.
+    The scan_completed/scan_failed SSE events aren't scoped to a specific
+    container, so this can't target one entity - every update entity currently
+    showing `in_progress` listens for this same signal and clears its own flag
+    when it fires. See update.py.
     """
-    return f"{DOMAIN}_update_finished_{entry_id}"
+    return f"{DOMAIN}_scan_finished_{entry_id}"

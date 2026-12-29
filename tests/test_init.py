@@ -29,7 +29,7 @@ from custom_components.watchtower.const import (
 )
 from custom_components.watchtower.events import WatchtowerEvent
 
-from .conftest import container, setup_entry
+from .conftest import NEW_DIGEST, container, setup_entry
 
 UPDATE = "update.grafana_update"
 
@@ -117,14 +117,8 @@ async def test_update_targets_exactly_one_container(
     client.async_update.assert_awaited_with(container_pattern=None)
 
 
-async def test_install_is_in_progress_until_watchtower_finishes(
-    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
-) -> None:
-    """The progress is cleared by the event Watchtower sends."""
-    await setup_entry(hass, entry)
-    coordinator = entry.runtime_data
-    await coordinator.async_run_check()
-
+async def _start_install(hass: HomeAssistant, client: AsyncMock) -> asyncio.Task:
+    """Press Install and wait until Watchtower gets the request."""
     task = hass.async_create_task(
         hass.services.async_call(
             "update", "install", {ATTR_ENTITY_ID: UPDATE}, blocking=True
@@ -133,17 +127,79 @@ async def test_install_is_in_progress_until_watchtower_finishes(
     while not client.async_update.await_count:
         await asyncio.sleep(0)
     assert hass.states.get(UPDATE).attributes["in_progress"] is True
+    return task
 
-    await coordinator.async_record_event(WatchtowerEvent("update_completed", "{}"))
-    await task
+
+@pytest.mark.parametrize("event", ["scan_completed", "scan_failed"])
+async def test_install_is_in_progress_until_watchtower_finishes(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, event: str
+) -> None:
+    """The progress is cleared by the event Watchtower sends."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    await coordinator.async_run_check()
+
+    task = await _start_install(hass, client)
+    await coordinator.async_record_event(WatchtowerEvent("scan_started", "{}"))
+    assert hass.states.get(UPDATE).attributes["in_progress"] is True
+    await coordinator.async_record_event(WatchtowerEvent(event, "{}"))
+    async with asyncio.timeout(1):
+        await task
     assert hass.states.get(UPDATE).attributes["in_progress"] is False
     client.async_update.assert_awaited_once_with(container_pattern="^grafana$")
 
 
-async def test_events_drive_activity_sensors(
+async def test_install_without_events_ends_with_the_new_image(
     hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
 ) -> None:
-    """Scanning and Updating follow the event stream."""
+    """The events token is optional."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    await coordinator.async_run_check()
+
+    task = await _start_install(hass, client)
+    await coordinator.async_refresh()
+    assert hass.states.get(UPDATE).attributes["in_progress"] is True
+
+    client.async_get_containers_details.return_value = [
+        {**container("grafana"), "image_id": "sha256:5678", "digest": NEW_DIGEST}
+    ]
+    await coordinator.async_refresh()
+    async with asyncio.timeout(1):
+        await task
+    state = hass.states.get(UPDATE)
+    assert state.attributes["in_progress"] is False
+    assert state.state == STATE_OFF
+
+
+async def test_updating_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Updating follows an update that Home Assistant started."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    entity_id = _entity_id(hass, "binary_sensor", "updating")
+
+    # Without the events nothing would turn it off again.
+    await coordinator.async_trigger_update("grafana")
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    await coordinator.async_record_event_status("connected")
+    await coordinator.async_trigger_update("grafana")
+    assert hass.states.get(entity_id).state == STATE_ON
+    await coordinator.async_record_event(WatchtowerEvent("scan_completed", "{}"))
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    client.async_update.side_effect = WatchtowerConnectionError("down")
+    with pytest.raises(WatchtowerConnectionError):
+        await coordinator.async_trigger_update("grafana")
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+
+async def test_events_drive_scanning_sensor(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Scanning follows the event stream."""
     await setup_entry(hass, entry)
     coordinator = entry.runtime_data
 
@@ -152,8 +208,6 @@ async def test_events_drive_activity_sensors(
         ("scan_completed", "scanning", STATE_OFF),
         ("scan_started", "scanning", STATE_ON),
         ("scan_failed", "scanning", STATE_OFF),
-        ("update_started", "updating", STATE_ON),
-        ("update_failed", "updating", STATE_OFF),
     ):
         await coordinator.async_record_event(WatchtowerEvent(event, "not json"))
         await hass.async_block_till_done()

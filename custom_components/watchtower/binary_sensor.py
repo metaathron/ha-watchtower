@@ -152,11 +152,11 @@ class WatchtowerScanningSensor(WatchtowerServerEntity, BinarySensorEntity):
 
 
 class WatchtowerUpdatingSensor(WatchtowerServerEntity, BinarySensorEntity):
-    """Whether Watchtower is currently applying an update (SSE-driven).
+    """Whether an update started from Home Assistant is running (SSE-driven).
 
-    Reflects `update_started`/`update_completed`/`update_failed` events.
-    These are global, not scoped to a container - see update.py for how
-    individual update entities use this to clear their own in_progress flag.
+    Watchtower doesn't tell its own scheduled updates apart from checks, so
+    those only turn on the Scanning sensor. The end of the update is known
+    from the events, so this stays off without them.
     """
 
     _attr_translation_key = "updating"

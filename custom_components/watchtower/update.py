@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import UPDATE_FINISHED_TIMEOUT, signal_update_finished
+from .const import UPDATE_FINISHED_TIMEOUT, signal_scan_finished
 from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
 from .entity import WatchtowerContainerEntity
 
@@ -113,25 +113,33 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
         """Trigger a Watchtower update scoped to this container.
 
         Watchtower performs the actual pull/recreate asynchronously. We show
-        `in_progress` until Watchtower reports `update_completed`/
-        `update_failed` over /v1/events (see coordinator.py) - that signal is
-        global (not scoped to a container), so if several updates run at
-        once every in-progress entity clears together. If no such event
-        shows up within UPDATE_FINISHED_TIMEOUT (e.g. events aren't
-        configured, or it was simply dropped), we give up waiting and clear
-        it anyway so the entity doesn't get stuck forever.
+        `in_progress` until the container runs another image or until
+        Watchtower reports the end of a scan over /v1/events (see
+        coordinator.py) - that signal is global (not scoped to a container),
+        so if several updates run at once every in-progress entity clears
+        together. If neither happens within UPDATE_FINISHED_TIMEOUT, we give
+        up waiting and clear it anyway so the entity doesn't get stuck.
         """
         self._attr_in_progress = True
         self.async_write_ha_state()
 
         finished = asyncio.Event()
+        old_image_id = self._container.get("image_id")
 
         @callback
         def _on_finished(*_args: Any) -> None:
             finished.set()
 
+        @callback
+        def _on_data() -> None:
+            # Missing while Watchtower recreates the container.
+            image_id = self._container.get("image_id")
+            if image_id and image_id != old_image_id:
+                finished.set()
+
+        unsub_data = self.coordinator.async_add_listener(_on_data)
         unsub = async_dispatcher_connect(
-            self.hass, signal_update_finished(self._entry_id), _on_finished
+            self.hass, signal_scan_finished(self._entry_id), _on_finished
         )
         try:
             await self.coordinator.async_trigger_update(self._container_name)
@@ -139,12 +147,13 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
                 await asyncio.wait_for(finished.wait(), timeout=UPDATE_FINISHED_TIMEOUT)
             except TimeoutError:
                 _LOGGER.debug(
-                    "Timed out waiting for a Watchtower update finished event "
-                    "for %s; clearing in_progress anyway",
+                    "Timed out waiting for the end of the update of %s; "
+                    "clearing in_progress anyway",
                     self._container_name,
                 )
         finally:
             unsub()
+            unsub_data()
             self._attr_in_progress = False
             self.async_write_ha_state()
             await self.coordinator.async_request_refresh()
