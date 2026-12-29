@@ -1,3 +1,24 @@
+## v1.2.0
+
+### Fixes
+
+- Data is read on time and the **Connectivity** sensor reports an outage even while the event stream keeps reconnecting.
+- An installation ends when Watchtower finishes it instead of always showing progress for 5 minutes. It works without the events token too.
+- The **Updating** sensor works. It is on during updates started from Home Assistant; Watchtower does not tell its own updates apart from checks.
+- The **Scanning** sensor turns off after a failed scan and when the event stream is lost.
+- Devices of containers are no longer removed when something else than Watchtower answers, such as the login page of a proxy.
+- A failed check, for example because of a rate limit of the registry, no longer hides an update found before.
+- Updates of containers built from Git or locally are shown.
+- An image with several digests is no longer reported as outdated when Watchtower says it is current.
+- Checks and updates may take as long as Watchtower allows them, instead of 30 seconds.
+- A dead connection to the event stream is noticed within a minute.
+- After a change of the URL in **Reconfigure**, the entry is recognized by the new one.
+- Changes of the settings reload the integration only once, without a warning in the log.
+
+### Changed
+
+- When an action fails, Home Assistant shows the reason.
+
 ## v1.1.0
 
 ### New
