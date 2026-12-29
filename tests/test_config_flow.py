@@ -150,3 +150,33 @@ async def test_every_change_reloads_once(
     assert await reloads(result, options, {CONF_DATA_POLL_INTERVAL: 30}) == 1
     assert entry.runtime_data.update_interval == timedelta(seconds=30)
     assert "update listener" not in caplog.text
+
+
+async def test_reconfigure_moves_to_another_url(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """The entry is recognized by its new URL; the old one is free again."""
+    entry.add_to_hass(hass)
+    new = {**ENTRY_DATA, CONF_URL: "http://other.local:8080"}
+    result = await entry.start_reconfigure_flow(hass)
+    with patch(VALIDATE, new=AsyncMock()), patch(SETUP, return_value=True):
+        await hass.config_entries.flow.async_configure(result["flow_id"], new)
+        await hass.async_block_till_done()
+
+        result = await hass.config_entries.flow.async_configure(
+            await _start_flow(hass), new
+        )
+        assert result["reason"] == "already_configured"
+        result = await hass.config_entries.flow.async_configure(
+            await _start_flow(hass), USER_INPUT
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+
+        # Two entries cannot share one Watchtower.
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data == new

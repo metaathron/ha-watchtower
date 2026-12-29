@@ -184,10 +184,14 @@ class WatchtowerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = _normalize_connection_input(user_input)
+            url = user_input[CONF_URL]
+            if url != entry.unique_id:
+                await self.async_set_unique_id(url)
+                self._abort_if_unique_id_configured()
             errors = await self._async_try_connect(user_input)
             if not errors:
                 self.hass.config_entries.async_update_entry(
-                    entry, data=user_input, title=user_input[CONF_URL]
+                    entry, data=user_input, title=url, unique_id=url
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="reconfigure_successful")
