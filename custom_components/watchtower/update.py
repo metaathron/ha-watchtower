@@ -86,7 +86,10 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
 
     @property
     def installed_version(self) -> str | None:
-        return _short_digest(self._container.get("digest"))
+        # Images built locally have no digest.
+        return _short_digest(
+            self._container.get("digest") or self._container.get("image_id")
+        )
 
     @property
     def latest_version(self) -> str | None:
@@ -94,8 +97,18 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
         # (manually or on the configured auto-check schedule), so the
         # entity does not report an update before we actually know one
         # exists.
-        latest = self._container.get("latest_digest")
-        return _short_digest(latest) if latest else self.installed_version
+        container = self._container
+        if not container.get("update_available"):
+            return self.installed_version
+        # Only registries report a digest, not Git or images built locally.
+        return (
+            _short_digest(
+                container.get("latest_digest")
+                or container.get("latest_image_id")
+                or container.get("git_commit")
+            )
+            or "newer"
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

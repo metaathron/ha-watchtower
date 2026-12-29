@@ -319,3 +319,58 @@ async def test_failed_check_keeps_the_known_update(
     await coordinator.async_run_check()
     assert hass.states.get(UPDATE).state == STATE_ON
     assert "could not check grafana: too many requests" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("result", "latest"),
+    [
+        ({"git_commit": "abc123def4567890"}, "abc123def456"),
+        ({"latest_image_id": "sha256:cccccccccccccccc"}, "cccccccccccc"),
+        ({}, "newer"),
+    ],
+)
+async def test_update_without_digest(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    result: dict[str, str],
+    latest: str,
+) -> None:
+    """Git sources and images built locally have no digest in the registry."""
+    local = {**container("grafana"), "digest": "", "image_id": "sha256:1234"}
+    client.async_get_containers_details.return_value = [local]
+    client.async_check.return_value = [
+        {
+            "name": "grafana",
+            "image_id": "sha256:1234",
+            "update_available": True,
+            "latest_digest": "",
+            "latest_image_id": "",
+            **result,
+        }
+    ]
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    assert hass.states.get(UPDATE).state == STATE_OFF
+    await coordinator.async_run_check()
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_ON
+    assert state.attributes["installed_version"] == "1234"
+    assert state.attributes["latest_version"] == latest
+
+    # The result of the check no longer applies to the new image.
+    local["image_id"] = "sha256:5678"
+    await coordinator.async_refresh()
+    assert hass.states.get(UPDATE).state == STATE_OFF
+
+
+async def test_current_image_with_another_digest(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """An image can have several digests; Watchtower knows if it is current."""
+    client.async_check.return_value = [
+        {"name": "grafana", "update_available": False, "latest_digest": NEW_DIGEST}
+    ]
+    await setup_entry(hass, entry)
+    await entry.runtime_data.async_run_check()
+    assert hass.states.get(UPDATE).state == STATE_OFF

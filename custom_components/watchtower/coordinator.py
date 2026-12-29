@@ -117,7 +117,13 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
             name = container.get("name")
             if not name:
                 continue
-            merged[name] = {**container, **self._last_check_results.get(name, {})}
+            result = self._last_check_results.get(name, {})
+            checked = result.get("checked_image_id")
+            if checked and checked != container.get("image_id"):
+                # Updated in the meantime, so the result is about an old image.
+                del self._last_check_results[name]
+                result = {}
+            merged[name] = {**container, **result}
 
         return WatchtowerData(
             containers=merged,
@@ -146,7 +152,9 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
                 "update_available": result.get("update_available"),
                 "latest_image_id": result.get("latest_image_id"),
                 "latest_digest": result.get("latest_digest"),
+                "git_commit": result.get("git_commit"),
                 "check_timestamp": result.get("timestamp"),
+                "checked_image_id": result.get("image_id"),
             }
 
         if self.data is not None:
