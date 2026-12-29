@@ -84,3 +84,36 @@ async def test_ping(
     """The readiness check never raises."""
     aioclient_mock.get(f"{URL}/readyz", **response)
     assert await _client(hass).async_ping() is ready
+
+
+@pytest.mark.parametrize("text", ["<html>Log in</html>", "[]", "{}", ""])
+@pytest.mark.parametrize(
+    ("method", "path", "call"),
+    [
+        ("get", "/v1/containers/details", "async_get_containers_details"),
+        ("get", "/v1/config", "async_get_config"),
+        ("post", "/v1/check", "async_check"),
+    ],
+)
+async def test_unexpected_answer(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    method: str,
+    path: str,
+    call: str,
+    text: str,
+) -> None:
+    """The login page of a proxy is an error, not an empty list."""
+    aioclient_mock.request(method, f"{URL}{path}", text=text)
+    with pytest.raises(WatchtowerApiError):
+        await getattr(_client(hass), call)()
+
+
+async def test_nothing_to_report(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """No containers and no finished scan are valid answers."""
+    aioclient_mock.get(f"{URL}/v1/containers/details", json={"containers": None})
+    aioclient_mock.get(f"{URL}/v1/status", status=204)
+    assert await _client(hass).async_get_containers_details() == []
+    assert await _client(hass).async_get_status() == {}

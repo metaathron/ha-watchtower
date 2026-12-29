@@ -40,6 +40,21 @@ class WatchtowerConnectionError(WatchtowerApiError):
     """Raised when the Watchtower instance cannot be reached at all."""
 
 
+def _unwrap[T: (dict, list)](payload: Any, key: str, expected: type[T]) -> T:
+    """Return one part of an answer.
+
+    Something else than Watchtower may answer, e.g. the login page of a proxy.
+    An empty result would then remove the devices of all containers.
+    """
+    if isinstance(payload, dict) and key in payload:
+        value = payload[key]
+        if value is None:
+            return expected()
+        if isinstance(value, expected):
+            return value
+    raise WatchtowerApiError(f"The answer does not look like Watchtower's ({key})")
+
+
 class WatchtowerApiClient:
     """Thin async wrapper around the Watchtower HTTP API."""
 
@@ -113,17 +128,18 @@ class WatchtowerApiClient:
     async def async_get_containers_details(self) -> list[dict[str, Any]]:
         """Return detailed status for every container watched by Watchtower."""
         payload = await self._request("GET", "/v1/containers/details")
-        return payload.get("containers", []) if isinstance(payload, dict) else []
+        return _unwrap(payload, "containers", list)
 
     async def async_get_config(self) -> dict[str, Any]:
         """Return Watchtower's active (redacted) configuration."""
         payload = await self._request("GET", "/v1/config")
-        return payload.get("config", {}) if isinstance(payload, dict) else {}
+        return _unwrap(payload, "config", dict)
 
     async def async_get_status(self) -> dict[str, Any]:
         """Return the summary of the most recently completed scan."""
         payload = await self._request("GET", "/v1/status")
-        return payload.get("summary", {}) if isinstance(payload, dict) else {}
+        # HTTP 204 without a body until the first scan completes.
+        return _unwrap(payload, "summary", dict) if payload else {}
 
     async def async_check(
         self, container: str | None = None, image: str | None = None
@@ -140,7 +156,7 @@ class WatchtowerApiClient:
         if image:
             params["image"] = image
         payload = await self._request("POST", "/v1/check", params=params)
-        return payload.get("containers", []) if isinstance(payload, dict) else []
+        return _unwrap(payload, "containers", list)
 
     async def async_update(
         self,
