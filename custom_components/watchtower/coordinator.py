@@ -154,7 +154,7 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
             for name, extra in self._last_check_results.items():
                 if name in self.data.containers:
                     self.data.containers[name].update(extra)
-            self.async_set_updated_data(self.data)
+            self.async_update_listeners()
 
     async def async_trigger_update(self, container_name: str | None = None) -> None:
         """Trigger a Watchtower update, optionally for exactly one container.
@@ -206,4 +206,6 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
     def _push_events_update(self) -> None:
         if self.data is not None:
             self.data.events = dict(self._events_state)
-            self.async_set_updated_data(self.data)
+            # Not async_set_updated_data(): it would postpone the next poll and
+            # report a successful one, although no data was read.
+            self.async_update_listeners()

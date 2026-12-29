@@ -209,3 +209,34 @@ async def test_automatic_check(
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
     await hass.async_block_till_done()
     assert client.async_check.await_count == int(enabled)
+
+
+async def test_outage_is_not_hidden_by_the_event_stream(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """The attempts to reconnect the stream do not report a connection."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    client.async_get_containers_details.side_effect = WatchtowerConnectionError("down")
+    await coordinator.async_refresh()
+
+    await coordinator.async_record_event_status("error", "refused")
+    entity_id = _entity_id(hass, "binary_sensor", "connectivity")
+    assert hass.states.get(entity_id).state == STATE_OFF
+    assert hass.states.get(UPDATE).state == STATE_UNAVAILABLE
+
+
+async def test_event_stream_does_not_postpone_polling(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, freezer
+) -> None:
+    """Data is read on time, even if the stream keeps reconnecting."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    polls = client.async_get_containers_details.await_count
+    for _ in range(4):
+        freezer.tick(50)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        await coordinator.async_record_event_status("connecting")
+        await coordinator.async_record_event_status("error", "closed")
+    assert client.async_get_containers_details.await_count > polls
