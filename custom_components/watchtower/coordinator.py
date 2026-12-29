@@ -137,6 +137,11 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
             name = result.get("name")
             if not name:
                 continue
+            if error := result.get("error"):
+                # E.g. a rate limit of the registry. What the previous check
+                # found is still the best known state.
+                _LOGGER.warning("Watchtower could not check %s: %s", name, error)
+                continue
             self._last_check_results[name] = {
                 "update_available": result.get("update_available"),
                 "latest_image_id": result.get("latest_image_id"),

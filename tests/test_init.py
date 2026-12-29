@@ -296,3 +296,26 @@ async def test_event_stream_does_not_postpone_polling(
         await coordinator.async_record_event_status("connecting")
         await coordinator.async_record_event_status("error", "closed")
     assert client.async_get_containers_details.await_count > polls
+
+
+async def test_failed_check_keeps_the_known_update(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A rate limit of the registry does not hide an update found before."""
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    await coordinator.async_run_check()
+    client.async_check.return_value = [
+        {
+            "name": "grafana",
+            "update_available": False,
+            "latest_digest": "",
+            "error": "too many requests",
+        }
+    ]
+    await coordinator.async_run_check()
+    assert hass.states.get(UPDATE).state == STATE_ON
+    assert "could not check grafana: too many requests" in caplog.text
