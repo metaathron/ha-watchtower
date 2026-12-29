@@ -150,6 +150,8 @@ async def test_events_drive_activity_sensors(
     for event, sensor, expected in (
         ("scan_started", "scanning", STATE_ON),
         ("scan_completed", "scanning", STATE_OFF),
+        ("scan_started", "scanning", STATE_ON),
+        ("scan_failed", "scanning", STATE_OFF),
         ("update_started", "updating", STATE_ON),
         ("update_failed", "updating", STATE_OFF),
     ):

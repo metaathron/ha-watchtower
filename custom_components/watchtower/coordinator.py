@@ -57,7 +57,12 @@ _LOGGER = logging.getLogger(__name__)
 type WatchtowerConfigEntry = ConfigEntry[WatchtowerCoordinator]
 
 # SSE event types after which container/config/status data likely changed.
-_REFRESH_TRIGGER_EVENTS = {"scan_completed", "update_completed", "update_failed"}
+_REFRESH_TRIGGER_EVENTS = {
+    "scan_completed",
+    "scan_failed",
+    "update_completed",
+    "update_failed",
+}
 # SSE event types that mean "an update just finished" (successfully or
 # not) - see signal_update_finished() / update.py.
 _UPDATE_FINISHED_EVENTS = {"update_completed", "update_failed"}
@@ -187,7 +192,7 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
 
         if event.event_type == "scan_started":
             self._events_state["scanning"] = True
-        elif event.event_type == "scan_completed":
+        elif event.event_type in ("scan_completed", "scan_failed"):
             self._events_state["scanning"] = False
         elif event.event_type == "update_started":
             self._events_state["updating"] = True
