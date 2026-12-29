@@ -204,19 +204,17 @@ class WatchtowerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> WatchtowerOptionsFlow:
         """Get the options flow for this handler."""
-        return WatchtowerOptionsFlow(config_entry)
+        return WatchtowerOptionsFlow()
 
 
-class WatchtowerOptionsFlow(config_entries.OptionsFlow):
+class WatchtowerOptionsFlow(config_entries.OptionsFlowWithReload):
     """Handle Watchtower behavior options.
 
     These are intentionally separate from the connection settings above so
     they can be changed anytime (Settings > Devices & services > Watchtower
-    > Configure) without going through connection validation again.
+    > Configure) without going through connection validation again. Any change
+    reloads the entry, which is simpler and safer than rescheduling timers.
     """
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self._config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -225,7 +223,7 @@ class WatchtowerOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(data=user_input)
 
-        options = self._config_entry.options
+        options = self.config_entry.options
         schema = vol.Schema(
             {
                 vol.Required(

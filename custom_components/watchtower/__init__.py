@@ -100,11 +100,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -
     else:
         await coordinator.async_record_event_status("disabled_no_token")
 
-    # Any change to the options (poll interval, auto-check on/off, its
-    # interval) just reloads the entry, which is simpler and safer than
-    # trying to reschedule timers in place.
-    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
-
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Remove devices (and, transitively, their entities) for containers that
@@ -141,13 +136,6 @@ async def _async_prune_stale_container_devices(
                 _LOGGER.debug("Removing stale Watchtower device for %s", name)
                 device_reg.async_remove_device(device.id)
             break
-
-
-async def _async_reload_entry(
-    hass: HomeAssistant, entry: WatchtowerConfigEntry
-) -> None:
-    """Reload the entry whenever its options change."""
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -> bool:

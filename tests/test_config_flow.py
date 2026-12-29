@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 import pytest
@@ -24,7 +25,7 @@ from custom_components.watchtower.const import (
     DOMAIN,
 )
 
-from .conftest import ENTRY_DATA, URL
+from .conftest import ENTRY_DATA, URL, setup_entry
 
 VALIDATE = "custom_components.watchtower.config_flow._validate_connection"
 SETUP = "custom_components.watchtower.async_setup_entry"
@@ -118,3 +119,34 @@ async def test_options_flow(hass: HomeAssistant, entry: MockConfigEntry) -> None
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == options
+
+
+async def test_every_change_reloads_once(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The dialogs reload the entry, without a second reload by a listener."""
+    await setup_entry(hass, entry)
+
+    async def reloads(result, flows, user_input) -> int:
+        client.async_get_status.reset_mock()
+        with patch(VALIDATE, new=AsyncMock()):
+            await flows.async_configure(result["flow_id"], user_input)
+            await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        return client.async_get_status.await_count
+
+    flows = hass.config_entries.flow
+    result = await entry.start_reconfigure_flow(hass)
+    changed = {**ENTRY_DATA, CONF_API_TOKEN: "new"}
+    assert await reloads(result, flows, changed) == 1
+    result = await entry.start_reauth_flow(hass)
+    assert await reloads(result, flows, {CONF_API_TOKEN: "newer"}) == 1
+
+    options = hass.config_entries.options
+    result = await options.async_init(entry.entry_id)
+    assert await reloads(result, options, {CONF_DATA_POLL_INTERVAL: 30}) == 1
+    assert entry.runtime_data.update_interval == timedelta(seconds=30)
+    assert "update listener" not in caplog.text
