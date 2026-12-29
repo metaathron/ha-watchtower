@@ -50,6 +50,11 @@
       }
     }
   },
+  "exceptions": {
+    "action_failed": {
+      "message": "Watchtower did not do it: {error}"
+    }
+  },
   "entity": {
     "update": {
       "container_update": {

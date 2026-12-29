@@ -15,15 +15,32 @@ Container device identifiers are prefixed with "_container_" (see
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import WatchtowerApiError
 from .const import DOMAIN, MANUFACTURER, SERVER_DEVICE_ID
 from .coordinator import WatchtowerCoordinator
 
 CONTAINER_ID_INFIX = "_container_"
+
+
+@contextmanager
+def readable_errors() -> Generator[None]:
+    """Show the user why Watchtower refused an action."""
+    try:
+        yield
+    except WatchtowerApiError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="action_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
 
 def server_unique_id(entry_id: str) -> str:

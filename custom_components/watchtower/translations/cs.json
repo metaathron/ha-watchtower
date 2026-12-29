@@ -50,6 +50,11 @@
       }
     }
   },
+  "exceptions": {
+    "action_failed": {
+      "message": "Watchtower to neprovedl: {error}"
+    }
+  },
   "entity": {
     "update": {
       "container_update": {

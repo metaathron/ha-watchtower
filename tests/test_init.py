@@ -14,6 +14,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -21,6 +22,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.watchtower.api import (
+    WatchtowerApiError,
     WatchtowerConnectionError,
 )
 from custom_components.watchtower.const import (
@@ -374,3 +376,37 @@ async def test_current_image_with_another_digest(
     await setup_entry(hass, entry)
     await entry.runtime_data.async_run_check()
     assert hass.states.get(UPDATE).state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    ("domain", "service", "key"),
+    [
+        ("button", "press", "check_container"),
+        ("button", "press", "check_all"),
+        ("button", "press", "update_container"),
+        ("button", "press", "update_all"),
+        ("update", "install", "container_update"),
+    ],
+)
+async def test_failed_action_is_explained(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    domain: str,
+    service: str,
+    key: str,
+) -> None:
+    """The user learns why the action failed, not just that it did."""
+    await setup_entry(hass, entry)
+    await entry.runtime_data.async_run_check()
+    error = WatchtowerApiError("another update is already running")
+    client.async_check.side_effect = client.async_update.side_effect = error
+    with pytest.raises(HomeAssistantError, match="another update is already running"):
+        await hass.services.async_call(
+            domain,
+            service,
+            {ATTR_ENTITY_ID: _entity_id(hass, domain, key)},
+            blocking=True,
+        )
+    if domain == "update":
+        assert hass.states.get(UPDATE).attributes["in_progress"] is False

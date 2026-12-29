@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
-from .entity import WatchtowerContainerEntity, WatchtowerServerEntity
+from .entity import WatchtowerContainerEntity, WatchtowerServerEntity, readable_errors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,7 +69,8 @@ class WatchtowerCheckContainerButton(WatchtowerContainerEntity, ButtonEntity):
         self._attr_unique_id = f"{entry_id}_{container_name}_check"
 
     async def async_press(self) -> None:
-        await self.coordinator.async_run_check(container=self._container_name)
+        with readable_errors():
+            await self.coordinator.async_run_check(container=self._container_name)
 
 
 class WatchtowerUpdateContainerButton(WatchtowerContainerEntity, ButtonEntity):
@@ -93,7 +94,8 @@ class WatchtowerUpdateContainerButton(WatchtowerContainerEntity, ButtonEntity):
         self._attr_unique_id = f"{entry_id}_{container_name}_update_button"
 
     async def async_press(self) -> None:
-        await self.coordinator.async_trigger_update(self._container_name)
+        with readable_errors():
+            await self.coordinator.async_trigger_update(self._container_name)
         await self.coordinator.async_request_refresh()
 
 
@@ -109,7 +111,8 @@ class WatchtowerCheckAllButton(WatchtowerServerEntity, ButtonEntity):
         self._attr_unique_id = f"{entry_id}_check_all"
 
     async def async_press(self) -> None:
-        await self.coordinator.async_run_check()
+        with readable_errors():
+            await self.coordinator.async_run_check()
 
 
 class WatchtowerUpdateAllButton(WatchtowerServerEntity, ButtonEntity):
@@ -124,5 +127,6 @@ class WatchtowerUpdateAllButton(WatchtowerServerEntity, ButtonEntity):
         self._attr_unique_id = f"{entry_id}_update_all"
 
     async def async_press(self) -> None:
-        await self.coordinator.async_trigger_update()
+        with readable_errors():
+            await self.coordinator.async_trigger_update()
         await self.coordinator.async_request_refresh()

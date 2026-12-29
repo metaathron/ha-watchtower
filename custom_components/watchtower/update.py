@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import UPDATE_FINISHED_TIMEOUT, signal_scan_finished
 from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
-from .entity import WatchtowerContainerEntity
+from .entity import WatchtowerContainerEntity, readable_errors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -155,7 +155,8 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
             self.hass, signal_scan_finished(self._entry_id), _on_finished
         )
         try:
-            await self.coordinator.async_trigger_update(self._container_name)
+            with readable_errors():
+                await self.coordinator.async_trigger_update(self._container_name)
             try:
                 await asyncio.wait_for(finished.wait(), timeout=UPDATE_FINISHED_TIMEOUT)
             except TimeoutError:
