@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+from unittest.mock import MagicMock, patch
+
 import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -117,3 +120,27 @@ async def test_nothing_to_report(
     aioclient_mock.get(f"{URL}/v1/status", status=204)
     assert await _client(hass).async_get_containers_details() == []
     assert await _client(hass).async_get_status() == {}
+
+
+@pytest.mark.parametrize(
+    ("call", "minimum", "maximum"),
+    [
+        ("async_get_config", 1, 60),
+        # The limits of Watchtower are 5 and 10 minutes.
+        ("async_check", 300, 400),
+        ("async_update", 600, 700),
+    ],
+)
+async def test_timeouts(call: str, minimum: int, maximum: int) -> None:
+    """Checks and updates get the time Watchtower allows them."""
+    session = MagicMock()
+    session.request.side_effect = TimeoutError
+    with (
+        patch(
+            "custom_components.watchtower.api.asyncio.timeout", wraps=asyncio.timeout
+        ) as timeout,
+        pytest.raises(WatchtowerConnectionError),
+    ):
+        await getattr(WatchtowerApiClient(session, URL, "secret"), call)()
+    assert minimum < timeout.call_args.args[0] < maximum
+    assert minimum < session.request.call_args.kwargs["timeout"].total < maximum

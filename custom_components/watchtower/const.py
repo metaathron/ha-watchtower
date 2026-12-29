@@ -32,6 +32,11 @@ MIN_DATA_POLL_INTERVAL = 15  # seconds
 MIN_AUTO_CHECK_INTERVAL_MINUTES = 5
 
 REQUEST_TIMEOUT = 30  # seconds, HTTP request timeout for regular API calls
+# A check answers after all registries did; Watchtower itself allows 5 minutes.
+CHECK_TIMEOUT = 310  # seconds
+# An update of one container waits for a running update to finish before it is
+# accepted; Watchtower itself allows 10 minutes.
+UPDATE_TIMEOUT = 610  # seconds
 
 # Identifier suffix for the synthetic device that represents the Watchtower
 # instance itself, as opposed to one of the containers it monitors. Container

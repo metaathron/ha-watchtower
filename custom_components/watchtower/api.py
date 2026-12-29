@@ -23,7 +23,7 @@ from typing import Any
 
 import aiohttp
 
-from .const import REQUEST_TIMEOUT
+from .const import CHECK_TIMEOUT, REQUEST_TIMEOUT, UPDATE_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,13 +79,19 @@ class WatchtowerApiClient:
         method: str,
         path: str,
         params: dict[str, Any] | None = None,
+        timeout: int = REQUEST_TIMEOUT,
     ) -> Any:
         """Perform a request and return the parsed JSON body (or raw text)."""
         url = f"{self._url}{path}"
         try:
-            async with asyncio.timeout(REQUEST_TIMEOUT):
+            async with asyncio.timeout(timeout):
                 async with self._session.request(
-                    method, url, headers=self._headers, params=params
+                    method,
+                    url,
+                    headers=self._headers,
+                    params=params,
+                    # The session has its own limit of 5 minutes.
+                    timeout=aiohttp.ClientTimeout(total=timeout),
                 ) as response:
                     if response.status == 401:
                         raise WatchtowerAuthError(
@@ -155,7 +161,9 @@ class WatchtowerApiClient:
             params["container"] = container
         if image:
             params["image"] = image
-        payload = await self._request("POST", "/v1/check", params=params)
+        payload = await self._request(
+            "POST", "/v1/check", params=params, timeout=CHECK_TIMEOUT
+        )
         return _unwrap(payload, "containers", list)
 
     async def async_update(
@@ -176,4 +184,4 @@ class WatchtowerApiClient:
             params["container"] = container_pattern
         if image:
             params["image"] = image
-        await self._request("POST", "/v1/update", params=params)
+        await self._request("POST", "/v1/update", params=params, timeout=UPDATE_TIMEOUT)
