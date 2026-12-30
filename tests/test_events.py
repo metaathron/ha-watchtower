@@ -11,6 +11,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.watchtower.const import CONF_EVENTS_TOKEN
 from custom_components.watchtower.events import WatchtowerEvent, WatchtowerEventListener
 
 from .conftest import setup_entry
@@ -18,7 +19,9 @@ from .conftest import setup_entry
 EVENT = b"event: scan_started\ndata: {}\n\n"
 
 
-async def test_dead_connection_is_noticed(socket_enabled: None) -> None:
+async def test_dead_connection_is_noticed(
+    hass: HomeAssistant, entry: MockConfigEntry, socket_enabled: None
+) -> None:
     """The listener reconnects when even the keep-alive comments stop."""
     release = asyncio.Event()
 
@@ -53,7 +56,7 @@ async def test_dead_connection_is_noticed(socket_enabled: None) -> None:
             on_status_change=on_status,
         )
         with patch("custom_components.watchtower.events._SILENCE_TIMEOUT", 0.1):
-            listener.start()
+            listener.start(hass, entry)
             try:
                 async with asyncio.timeout(3):
                     await failed.wait()
@@ -75,3 +78,23 @@ async def test_lost_stream_ends_the_activity(
     assert hass.states.get("binary_sensor.watchtower_scanning").state == STATE_ON
     await coordinator.async_record_event_status("error", "closed")
     assert hass.states.get("binary_sensor.watchtower_scanning").state == STATE_OFF
+
+
+async def test_listener_ends_with_the_entry(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock
+) -> None:
+    """Home Assistant knows about the listener and stops it on unload."""
+
+    def listeners() -> list[asyncio.Task]:
+        return [
+            task for task in asyncio.all_tasks() if "event listener" in task.get_name()
+        ]
+
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_EVENTS_TOKEN: "secret"}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert len(listeners()) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not listeners()

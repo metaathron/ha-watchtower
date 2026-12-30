@@ -95,7 +95,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -
             on_event=coordinator.async_record_event,
             on_status_change=coordinator.async_record_event_status,
         )
-        listener.start()
+        listener.start(hass, entry)
         entry.async_on_unload(listener.stop)
     else:
         await coordinator.async_record_event_status("disabled_no_token")

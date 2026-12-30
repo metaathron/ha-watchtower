@@ -1,3 +1,9 @@
+## v1.2.1
+
+### Fixes
+
+- Home Assistant keeps track of the event listener and always stops it when the integration is unloaded or Home Assistant shuts down.
+
 ## v1.2.0
 
 ### Fixes

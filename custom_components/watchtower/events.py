@@ -25,6 +25,8 @@ import time
 from typing import Any
 
 import aiohttp
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,10 +78,12 @@ class WatchtowerEventListener:
         self._task: asyncio.Task | None = None
         self._stopped = False
 
-    def start(self) -> None:
-        """Start listening in the background."""
+    def start(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        """Start listening in the background, until the entry is unloaded."""
         self._stopped = False
-        self._task = asyncio.ensure_future(self._run())
+        self._task = entry.async_create_background_task(
+            hass, self._run(), "watchtower event listener"
+        )
 
     async def stop(self) -> None:
         """Stop listening and wait for the background task to exit."""
