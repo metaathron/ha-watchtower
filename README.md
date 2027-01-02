@@ -133,6 +133,13 @@ One "Watchtower" server device holds:
   integration.
 - English and Czech translations.
 
+## Table on a dashboard
+
+All containers in one table, with their versions and buttons to check and update
+them. [How to set it up](docs/table.md) · [Návod česky](docs/table.cs.md)
+
+![Table of containers](docs/table.png)
+
 ## Notes
 
 - Watchtower's `/v1/check` matches its `container` filter by **exact name**,
