@@ -1,3 +1,14 @@
+## v1.3.0
+
+### New
+
+- Update entities show the version of the image instead of its digest when the image has the OCI version label and a check has run.
+- Update entities link to the changelog when Watchtower knows it.
+
+### Fixes
+
+- An available update can no longer be hidden because its digest looks like an older version.
+
 ## v1.2.1
 
 ### Fixes

@@ -31,7 +31,7 @@ from custom_components.watchtower.const import (
 )
 from custom_components.watchtower.events import WatchtowerEvent
 
-from .conftest import NEW_DIGEST, container, setup_entry
+from .conftest import NEW_DIGEST, OLD_DIGEST, container, setup_entry
 
 UPDATE = "update.grafana_update"
 
@@ -364,6 +364,74 @@ async def test_update_without_digest(
     local["image_id"] = "sha256:5678"
     await coordinator.async_refresh()
     assert hass.states.get(UPDATE).state == STATE_OFF
+
+
+@pytest.mark.parametrize("latest_digest", [NEW_DIGEST, "sha256:0000000000000001"])
+async def test_version_of_the_image(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    latest_digest: str,
+) -> None:
+    """The version and the changelog are known once a check has run."""
+    image = container("grafana")
+    client.async_get_containers_details.return_value = [image]
+    result = {
+        "name": "grafana",
+        "image_id": "sha256:1234",
+        "update_available": False,
+        "latest_digest": OLD_DIGEST,
+        "current_image_version": "12.3.1",
+        "changelog": "https://example.com/releases",
+    }
+    client.async_check.return_value = [result]
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    state = hass.states.get(UPDATE)
+    assert state.attributes["installed_version"] == "aaaaaaaaaaaa"
+    assert state.attributes["release_url"] is None
+
+    await coordinator.async_run_check()
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_OFF
+    assert state.attributes["installed_version"] == "12.3.1"
+    assert state.attributes["latest_version"] == "12.3.1"
+    assert state.attributes["release_url"] == "https://example.com/releases"
+
+    # The version of the newer image is not known, and its digest may look older.
+    result |= {"update_available": True, "latest_digest": latest_digest}
+    await coordinator.async_run_check()
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_ON
+    assert state.attributes["installed_version"] == "12.3.1"
+    assert state.attributes["latest_version"] == latest_digest[7:19]
+
+    # After the update, the version of the old image no longer applies.
+    image |= {"image_id": "sha256:5678", "digest": latest_digest}
+    await coordinator.async_refresh()
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_OFF
+    assert state.attributes["installed_version"] == latest_digest[7:19]
+
+
+@pytest.mark.parametrize("version", ["main", "latest", ""])
+async def test_label_without_a_version(
+    hass: HomeAssistant, entry: MockConfigEntry, client: AsyncMock, version: str
+) -> None:
+    """The name of a branch is no version, and a link to a commit no changelog."""
+    client.async_check.return_value = [
+        {
+            "name": "grafana",
+            "update_available": False,
+            "current_image_version": version,
+            "changelog": "https://github.com/a/b/tree/8da42b2348b0/releases",
+        }
+    ]
+    await setup_entry(hass, entry)
+    await entry.runtime_data.async_run_check()
+    attributes = hass.states.get(UPDATE).attributes
+    assert attributes["installed_version"] == "aaaaaaaaaaaa"
+    assert attributes["release_url"] == "https://github.com/a/b/releases"
 
 
 async def test_current_image_with_another_digest(

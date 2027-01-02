@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
@@ -22,15 +23,33 @@ def _short_digest(digest: str | None) -> str | None:
     """Shorten a `sha256:...` digest for display.
 
     Floating tags like `latest` carry no useful version information on
-    their own, so the (shortened) image digest is used as the version
-    string instead. Home Assistant's update entity determines whether an
-    update is "available" by comparing installed_version to latest_version,
-    so this only needs to be a stable, comparable string - not a real
-    semantic version.
+    their own, so the (shortened) image digest stands in for the version when
+    the image does not tell it. Home Assistant's update entity determines
+    whether an update is "available" by comparing installed_version to
+    latest_version, so this only needs to be a stable, comparable string - not
+    a real semantic version.
     """
     if not digest:
         return None
     return digest.split(":", 1)[-1][:12]
+
+
+def _version_label(version: str | None) -> str | None:
+    """Return the version label of an image if it really is a version.
+
+    Some images carry the name of a branch or a tag there, such as `main` or
+    `latest`, which says less than the digest.
+    """
+    return version if version and re.search(r"\d", version) else None
+
+
+def _changelog_url(url: str | None) -> str | None:
+    """Repair a changelog that Watchtower derived from a link to a commit.
+
+    It appends `/releases` to the source of the image, also when that is
+    `https://github.com/<owner>/<repo>/tree/<commit>`.
+    """
+    return re.sub(r"/(?:tree|commit)/[^/]+/releases$", "/releases", url or "") or None
 
 
 async def async_setup_entry(
@@ -86,20 +105,23 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
 
     @property
     def installed_version(self) -> str | None:
-        # Images built locally have no digest.
-        return _short_digest(
-            self._container.get("digest") or self._container.get("image_id")
+        # The version comes from the OCI label of the image, which Watchtower
+        # only reports in a check. Images built locally have no digest.
+        container = self._container
+        return _version_label(container.get("image_version")) or _short_digest(
+            container.get("digest") or container.get("image_id")
         )
 
     @property
     def latest_version(self) -> str | None:
-        # Fall back to the installed digest until a check has actually run
+        # Fall back to the installed version until a check has actually run
         # (manually or on the configured auto-check schedule), so the
         # entity does not report an update before we actually know one
         # exists.
         container = self._container
         if not container.get("update_available"):
             return self.installed_version
+        # Watchtower does not know the version of an image before pulling it.
         # Only registries report a digest, not Git or images built locally.
         return (
             _short_digest(
@@ -109,6 +131,18 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
             )
             or "newer"
         )
+
+    @property
+    def release_url(self) -> str | None:
+        return _changelog_url(self._container.get("changelog"))
+
+    def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
+        """Trust Watchtower that another version is newer.
+
+        A digest cannot be compared with a version: one made of digits only
+        could look older than the installed version and hide the update.
+        """
+        return latest_version != installed_version
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

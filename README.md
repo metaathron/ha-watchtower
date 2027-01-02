@@ -86,9 +86,10 @@ creates one device, automatically added when first seen and automatically
 removed if Watchtower stops reporting it (recreated from scratch if it later
 reappears):
 
-- `update.<container>` - current image digest, whether a newer one is
-  available, and an **Install** action that triggers a Watchtower update
-  scoped to that container.
+- `update.<container>` - version of the current image (or its digest, see
+  "Notes" below), whether a newer one is available, a link to the changelog if
+  Watchtower knows it, and an **Install** action that triggers a Watchtower
+  update scoped to that container.
 - `button.<container>_check` - "Check for update", scoped to that container
   (`/v1/check`).
 - `button.<container>_update` - "Update", a plain-button alternative to the
@@ -138,6 +139,14 @@ One "Watchtower" server device holds:
 - `update_available` / the latest digest are only known once a check has
   run (manually, or via the auto-check schedule); until then, entities show
   as up to date.
+- The version comes from the `org.opencontainers.image.version` label of the
+  image. Watchtower reports it only in a check, so the shortened digest is
+  shown until the first check after a start of Home Assistant or after an
+  update, and always for images without the label or with the name
+  of a branch in it. Some images inherit the
+  label from the image they are based on and show its version instead.
+- The version of an available update is not known before Watchtower pulls it,
+  so its digest is shown.
 - `/v1/events` needs Watchtower 1.20.0 or newer. It sends `scan_started` and
   `scan_completed` or `scan_failed` for checks and for updates alike, so
   updates that Watchtower starts by itself only turn on Scanning. The Events debug sensor is there specifically

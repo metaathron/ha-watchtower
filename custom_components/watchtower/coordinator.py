@@ -153,6 +153,8 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
                 "latest_image_id": result.get("latest_image_id"),
                 "latest_digest": result.get("latest_digest"),
                 "git_commit": result.get("git_commit"),
+                "image_version": result.get("current_image_version"),
+                "changelog": result.get("changelog"),
                 "check_timestamp": result.get("timestamp"),
                 "checked_image_id": result.get("image_id"),
             }
