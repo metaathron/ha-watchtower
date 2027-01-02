@@ -25,7 +25,11 @@ from .const import (
     DEFAULT_DATA_POLL_INTERVAL,
     DOMAIN,
 )
-from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
+from .coordinator import (
+    WatchtowerConfigEntry,
+    WatchtowerCoordinator,
+    check_results_store,
+)
 from .entity import CONTAINER_ID_INFIX, server_device_fields
 from .events import WatchtowerEventListener
 
@@ -141,3 +145,8 @@ async def _async_prune_stale_container_devices(
 async def async_unload_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: WatchtowerConfigEntry) -> None:
+    """Delete the stored check results."""
+    await check_results_store(hass, entry.entry_id).async_remove()

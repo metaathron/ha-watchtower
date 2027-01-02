@@ -76,6 +76,9 @@
       }
     },
     "sensor": {
+      "version": {
+        "name": "Verze image"
+      },
       "digest": {
         "name": "Digest image"
       },

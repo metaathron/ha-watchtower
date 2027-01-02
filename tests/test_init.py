@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock
 
 from homeassistant.config_entries import ConfigEntryState
@@ -12,6 +13,7 @@ from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -28,12 +30,14 @@ from custom_components.watchtower.api import (
 from custom_components.watchtower.const import (
     CONF_AUTO_CHECK_ENABLED,
     CONF_AUTO_CHECK_INTERVAL,
+    DOMAIN,
 )
 from custom_components.watchtower.events import WatchtowerEvent
 
 from .conftest import NEW_DIGEST, OLD_DIGEST, container, setup_entry
 
 UPDATE = "update.grafana_update"
+VERSION = "sensor.grafana_image_version"
 
 
 def _entity_id(hass: HomeAssistant, domain: str, key: str) -> str:
@@ -390,6 +394,7 @@ async def test_version_of_the_image(
     state = hass.states.get(UPDATE)
     assert state.attributes["installed_version"] == "aaaaaaaaaaaa"
     assert state.attributes["release_url"] is None
+    assert hass.states.get(VERSION).state == STATE_UNKNOWN
 
     await coordinator.async_run_check()
     state = hass.states.get(UPDATE)
@@ -397,6 +402,7 @@ async def test_version_of_the_image(
     assert state.attributes["installed_version"] == "12.3.1"
     assert state.attributes["latest_version"] == "12.3.1"
     assert state.attributes["release_url"] == "https://example.com/releases"
+    assert hass.states.get(VERSION).state == "12.3.1"
 
     # The version of the newer image is not known, and its digest may look older.
     result |= {"update_available": True, "latest_digest": latest_digest}
@@ -431,7 +437,49 @@ async def test_label_without_a_version(
     await entry.runtime_data.async_run_check()
     attributes = hass.states.get(UPDATE).attributes
     assert attributes["installed_version"] == "aaaaaaaaaaaa"
+    assert hass.states.get(VERSION).state == STATE_UNKNOWN
     assert attributes["release_url"] == "https://github.com/a/b/releases"
+
+
+async def test_result_of_the_check_survives_a_restart(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    client: AsyncMock,
+    hass_storage: dict[str, Any],
+) -> None:
+    """What the last check found is known without another check."""
+    image = container("grafana")
+    client.async_get_containers_details.return_value = [image]
+    client.async_check.return_value = [
+        {
+            "name": "grafana",
+            "image_id": "sha256:1234",
+            "update_available": True,
+            "latest_digest": NEW_DIGEST,
+            "current_image_version": "12.3.1",
+        },
+        {"name": "gone", "image_id": "sha256:9", "update_available": False},
+    ]
+    await setup_entry(hass, entry)
+    await entry.runtime_data.async_run_check()
+    key = f"{DOMAIN}.{entry.entry_id}"
+    assert list(hass_storage[key]["data"]) == ["grafana"]
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get(UPDATE)
+    assert state.state == STATE_ON
+    assert state.attributes["installed_version"] == "12.3.1"
+    client.async_check.assert_awaited_once()
+
+    # Updated while Home Assistant was not running.
+    image["image_id"] = "sha256:5678"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(UPDATE).state == STATE_OFF
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert key not in hass_storage
 
 
 async def test_current_image_with_another_digest(

@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
-from .entity import WatchtowerContainerEntity, WatchtowerServerEntity
+from .entity import WatchtowerContainerEntity, WatchtowerServerEntity, version_label
 
 
 async def async_setup_entry(
@@ -37,9 +37,10 @@ async def async_setup_entry(
         current = set(coordinator.data.containers)
         known.intersection_update(current)
         new_entities = [
-            WatchtowerDigestSensor(coordinator, entry.entry_id, name)
+            sensor(coordinator, entry.entry_id, name)
             for name in current
             if name not in known
+            for sensor in (WatchtowerVersionSensor, WatchtowerDigestSensor)
         ]
         if new_entities:
             known.update(e._container_name for e in new_entities)
@@ -47,6 +48,27 @@ async def async_setup_entry(
 
     _sync_entities()
     entry.async_on_unload(coordinator.async_add_listener(_sync_entities))
+
+
+class WatchtowerVersionSensor(WatchtowerContainerEntity, SensorEntity):
+    """Shows the version of the image a container runs, once a check has run."""
+
+    _attr_translation_key = "version"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:tag-outline"
+
+    def __init__(
+        self,
+        coordinator: WatchtowerCoordinator,
+        entry_id: str,
+        container_name: str,
+    ) -> None:
+        super().__init__(coordinator, entry_id, container_name)
+        self._attr_unique_id = f"{entry_id}_{container_name}_version"
+
+    @property
+    def native_value(self) -> str | None:
+        return version_label(self._container.get("image_version"))
 
 
 class WatchtowerDigestSensor(WatchtowerContainerEntity, SensorEntity):

@@ -13,7 +13,8 @@ There are two distinct cadences at play here:
 Registry check results and SSE debug/event state are cached on the
 coordinator instance and merged into a fresh WatchtowerData snapshot on
 every data poll, since /v1/containers/details doesn't itself include
-update-availability or event information.
+update-availability or event information. The check results are also stored on
+disk, so that they are known right after a restart of Home Assistant.
 
 SSE events (see events.py) are global, not scoped to a specific container.
 Watchtower sends `scan_started`, then `scan_completed` or `scan_failed`, both
@@ -39,6 +40,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -49,6 +51,8 @@ if TYPE_CHECKING:
     from .events import WatchtowerEvent
 
 _LOGGER = logging.getLogger(__name__)
+
+STORAGE_VERSION = 1
 
 type WatchtowerConfigEntry = ConfigEntry[WatchtowerCoordinator]
 
@@ -61,6 +65,13 @@ _DEFAULT_EVENTS_STATE: dict[str, Any] = {
     "scanning": False,
     "updating": False,
 }
+
+
+def check_results_store(
+    hass: HomeAssistant, entry_id: str
+) -> Store[dict[str, dict[str, Any]]]:
+    """Return the storage of the last check results of one Watchtower."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
 @dataclass
@@ -98,8 +109,16 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
         # Last known registry-check result per container name. Kept around
         # between data polls since /v1/containers/details doesn't report it.
         self._last_check_results: dict[str, dict[str, Any]] = {}
+        self._store = check_results_store(hass, entry_id)
         # Last known SSE connection status / most recent event, see events.py.
         self._events_state: dict[str, Any] = dict(_DEFAULT_EVENTS_STATE)
+
+    async def _async_setup(self) -> None:
+        """Load the check results from before the restart.
+
+        Those of containers updated in the meantime are dropped by the poll.
+        """
+        self._last_check_results = await self._store.async_load() or {}
 
     async def _async_update_data(self) -> WatchtowerData:
         """Fetch cheap, read-only data from Watchtower (no registry calls)."""
@@ -158,6 +177,16 @@ class WatchtowerCoordinator(DataUpdateCoordinator[WatchtowerData]):
                 "check_timestamp": result.get("timestamp"),
                 "checked_image_id": result.get("image_id"),
             }
+
+        # Without the image, it would not be known if a stored result still applies.
+        await self._store.async_save(
+            {
+                name: result
+                for name, result in self._last_check_results.items()
+                if result["checked_image_id"]
+                and (self.data is None or name in self.data.containers)
+            }
+        )
 
         if self.data is not None:
             for name, extra in self._last_check_results.items():

@@ -94,6 +94,8 @@ reappears):
   (`/v1/check`).
 - `button.<container>_update` - "Update", a plain-button alternative to the
   update entity's own Install action.
+- `sensor.<container>_image_version` - version of the current image, unknown if
+  the image does not tell it (see "Notes" below).
 - Diagnostic entities (disabled by default, enable per-entity as needed):
   monitoring enabled, monitor-only, no-pull, image digest. "Running" is
   enabled by default.
@@ -138,13 +140,13 @@ One "Watchtower" server device holds:
   the integration handles this difference internally.
 - `update_available` / the latest digest are only known once a check has
   run (manually, or via the auto-check schedule); until then, entities show
-  as up to date.
+  as up to date. The result is kept over a restart of Home Assistant.
 - The version comes from the `org.opencontainers.image.version` label of the
   image. Watchtower reports it only in a check, so the shortened digest is
-  shown until the first check after a start of Home Assistant or after an
-  update, and always for images without the label or with the name
-  of a branch in it. Some images inherit the
-  label from the image they are based on and show its version instead.
+  shown until the first check and after an update until the next one, and always
+  for images without the label or with the name of a branch in it. Some images
+  inherit the label from the image they are based on and show its version
+  instead.
 - The version of an available update is not known before Watchtower pulls it,
   so its digest is shown.
 - `/v1/events` needs Watchtower 1.20.0 or newer. It sends `scan_started` and

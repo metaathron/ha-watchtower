@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
+import re
 from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -60,6 +61,15 @@ def server_device_fields(entry_id: str) -> dict[str, Any]:
 def container_unique_id(entry_id: str, container_name: str) -> str:
     """Return the stable identifier used for one container's device."""
     return f"{entry_id}{CONTAINER_ID_INFIX}{container_name}"
+
+
+def version_label(version: str | None) -> str | None:
+    """Return the version label of an image if it really is a version.
+
+    Some images carry the name of a branch or a tag there, such as `main` or
+    `latest`, which says less than the digest.
+    """
+    return version if version and re.search(r"\d", version) else None
 
 
 class WatchtowerServerEntity(CoordinatorEntity[WatchtowerCoordinator]):

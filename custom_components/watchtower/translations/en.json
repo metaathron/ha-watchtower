@@ -76,6 +76,9 @@
       }
     },
     "sensor": {
+      "version": {
+        "name": "Image version"
+      },
       "digest": {
         "name": "Image digest"
       },

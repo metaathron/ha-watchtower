@@ -3,7 +3,9 @@
 ### New
 
 - Update entities show the version of the image instead of its digest when the image has the OCI version label and a check has run.
+- Every container has a sensor with the version of its image.
 - Update entities link to the changelog when Watchtower knows it.
+- The result of the last check is kept over a restart of Home Assistant.
 
 ### Fixes
 

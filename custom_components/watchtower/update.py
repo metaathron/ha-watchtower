@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import UPDATE_FINISHED_TIMEOUT, signal_scan_finished
 from .coordinator import WatchtowerConfigEntry, WatchtowerCoordinator
-from .entity import WatchtowerContainerEntity, readable_errors
+from .entity import WatchtowerContainerEntity, readable_errors, version_label
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,15 +32,6 @@ def _short_digest(digest: str | None) -> str | None:
     if not digest:
         return None
     return digest.split(":", 1)[-1][:12]
-
-
-def _version_label(version: str | None) -> str | None:
-    """Return the version label of an image if it really is a version.
-
-    Some images carry the name of a branch or a tag there, such as `main` or
-    `latest`, which says less than the digest.
-    """
-    return version if version and re.search(r"\d", version) else None
 
 
 def _changelog_url(url: str | None) -> str | None:
@@ -108,7 +99,7 @@ class WatchtowerUpdateEntity(WatchtowerContainerEntity, UpdateEntity):
         # The version comes from the OCI label of the image, which Watchtower
         # only reports in a check. Images built locally have no digest.
         container = self._container
-        return _version_label(container.get("image_version")) or _short_digest(
+        return version_label(container.get("image_version")) or _short_digest(
             container.get("digest") or container.get("image_id")
         )
 
